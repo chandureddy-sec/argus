@@ -313,10 +313,12 @@ async def test_feedback_through_the_argus_session(api: Api) -> None:
 
 
 async def test_daily_scoring_job(seeded: SM) -> None:  # noqa: F811
-    out = await daily_scoring(seeded, SETTINGS)
+    # Score on the fixture's own day so expiry is deterministic regardless of
+    # the calendar date the suite runs on (F-15).
+    out = await daily_scoring(seeded, SETTINGS, now=Clock()())
     assert out["indicators"] == 3
     assert out["config"] == CFG.tag
-    assert out["expired"] == 0  # already expired at collection time
+    assert out["expired"] == 0  # nothing expires when scored at collection time
 
 
 def test_cli_rescore_and_clearances(

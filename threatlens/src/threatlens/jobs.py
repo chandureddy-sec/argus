@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -129,16 +130,22 @@ async def analyze(sm: async_sessionmaker[AsyncSession]) -> None:
             await s.commit()
 
 
-async def daily_scoring(sm: async_sessionmaker[AsyncSession], settings: Settings) -> dict[str, Any]:
+async def daily_scoring(
+    sm: async_sessionmaker[AsyncSession], settings: Settings, now: datetime | None = None
+) -> dict[str, Any]:
     """The daily scoring job (ADR 0008), in order: re-derive source weights
     from analyst feedback, recompute vulnerability patch priorities (CVE
     indicators take theirs), then re-score every indicator, which applies
-    decay and expiry (``active`` -> ``expired`` below the threshold)."""
+    decay and expiry (``active`` -> ``expired`` below the threshold).
+
+    ``now`` (default: the wall clock) is threaded into the rescore so expiry is
+    deterministic and testable; without it the job drifted with the calendar
+    and the fixed-clock tests failed once enough real days had passed (F-15)."""
     cfg = get_config(settings.scoring_path)
     async with sm() as s, s.begin():
         changes = await recompute_source_weights(s, cfg, actor="worker")
     vulns = await rescore_vulns(sm, settings, cfg=cfg)
-    res = await rescore(sm, settings)
+    res = await rescore(sm, settings, now=now)
     await analyze(sm)
     out = {
         "config": cfg.tag,

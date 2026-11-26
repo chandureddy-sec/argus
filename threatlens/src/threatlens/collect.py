@@ -267,6 +267,7 @@ class Collector:
             new_checkpoint = connector.next_checkpoint(result, checkpoint)
             if result.not_modified:
                 summary.status = "not_modified"
+                await self._touch_sightings(src.id, now)
                 await self._finish(
                     src.id, summary, now, info.interval, health="ok", checkpoint=new_checkpoint
                 )
@@ -294,6 +295,7 @@ class Collector:
                     await s.flush()
                 raw_id = doc.id
             if summary.status == "unchanged":
+                await self._touch_sightings(src.id, now)
                 await self._finish(
                     src.id, summary, now, info.interval, health="ok", checkpoint=new_checkpoint, raw_id=raw_id
                 )
@@ -325,7 +327,20 @@ class Collector:
             )
             await self._after_run(name, now)
             await self._rescore(name, touched, now)
-        except (FetchError, BlockedAddressError, httpx.HTTPError, SchemaDriftError, OSError, ValueError) as e:
+        except asyncio.CancelledError:
+            # A job timeout (COLLECT_TIMEOUT_S) or shutdown cancels the run. Record
+            # the failure so backoff advances, then re-raise the cancellation (F-04).
+            summary.status = "failed"
+            summary.error = "CancelledError: run cancelled (timeout or shutdown)"
+            await self._fail(src.id, summary, now, info.interval, info.min_interval, False, raw_id)
+            raise
+        except Exception as e:  # noqa: BLE001
+            # Every failure must route through _fail so next_run_at advances. An
+            # exception outside the old narrow tuple (TypeError, KeyError,
+            # SQLAlchemyError, RawStoreError, …) used to escape run() without
+            # touching next_run_at, so due() re-selected the source and the worker
+            # re-fetched it about every minute — a provider-ban risk that stayed
+            # invisible in source health and run history (F-04).
             summary.status = "failed"
             summary.error = f"{type(e).__name__}: {e}"[:1000]
             drift = isinstance(e, SchemaDriftError)
@@ -553,6 +568,20 @@ class Collector:
                 .values(parse_status=status, parse_error=error, items=items)
             )
 
+    async def _touch_sightings(self, source_id: int, now: datetime) -> int:
+        """Refresh last_seen on this source's sightings when a feed is unchanged.
+
+        A 304 or an identical body means the source still lists every indicator
+        from its last parse. Scoring decays from Sighting.last_seen, so without
+        this bump an ETag-served or static feed's indicators silently decay and
+        expire — dropping out of exports, TAXII, alerts and SIEM pushes even
+        though the source still reports them (F-05)."""
+        async with self.sm() as s, s.begin():
+            res = await s.execute(
+                update(Sighting).where(Sighting.source_id == source_id).values(last_seen=now)
+            )
+        return int(res.rowcount or 0)
+
     async def _finish(
         self,
         source_id: int,
@@ -680,7 +709,14 @@ class Collector:
             )
             if res.items_new or res.items_updated:
                 await self._rescore_vulns(name)
-        except (FetchError, BlockedAddressError, httpx.HTTPError, SchemaDriftError, OSError, ValueError) as e:
+        except asyncio.CancelledError:
+            summary.status = "failed"
+            summary.error = "CancelledError: run cancelled (timeout or shutdown)"
+            await self._fail(src.id, summary, now, info.interval, info.min_interval, False, None)
+            raise
+        except Exception as e:  # noqa: BLE001
+            # As in run(): any failure must advance next_run_at, or a KB source
+            # that raises outside the old tuple is re-enqueued ~every minute (F-04).
             summary.status = "failed"
             summary.error = f"{type(e).__name__}: {e}"[:1000]
             await self._fail(
@@ -717,7 +753,7 @@ class Collector:
         return len(entries)
 
     async def reapply_allowlist(self) -> int:
-        return await reapply_allowlist(self.sm, self.settings)
+        return await reapply_allowlist(self.sm, self.settings, now=self.now())
 
 
 async def load_allowlist(s: AsyncSession) -> Allowlist:
@@ -725,10 +761,16 @@ async def load_allowlist(s: AsyncSession) -> Allowlist:
     return Allowlist(Entry(r.kind, r.value, r.effect, r.reason, r.origin) for r in rows)  # type: ignore[arg-type]
 
 
-async def reapply_allowlist(sm: async_sessionmaker[AsyncSession], settings: Settings | None = None) -> int:
+async def reapply_allowlist(
+    sm: async_sessionmaker[AsyncSession],
+    settings: Settings | None = None,
+    now: datetime | None = None,
+) -> int:
     """Re-evaluate every indicator against the current allowlist; returns how
     many changed status or labels. Runs after any allowlist change; with
-    settings, the changed indicators are re-scored too."""
+    settings, the changed indicators are re-scored too. ``now`` (default: the
+    wall clock) is threaded into that rescore so expiry stays deterministic and
+    testable (F-15)."""
     changed = 0
     ids: list[int] = []
     last_id = 0
@@ -753,5 +795,5 @@ async def reapply_allowlist(sm: async_sessionmaker[AsyncSession], settings: Sett
                     ids.append(ind.id)
             last_id = rows[-1][0].id
     if settings is not None and ids:
-        await rescore(sm, settings, ids=ids)
+        await rescore(sm, settings, ids=ids, now=now)
     return changed
