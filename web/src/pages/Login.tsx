@@ -148,7 +148,7 @@ export default function Login() {
                 </p>
               )}
 
-              <button className="btn-primary h-11 w-full text-[14.5px]" disabled={busy || !username || !password}>
+              <button type="submit" className="btn-primary h-11 w-full text-[14.5px]" disabled={busy || !username || !password}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} Sign in
               </button>
 
@@ -215,7 +215,7 @@ export default function Login() {
                 </p>
               )}
 
-              <button
+              <button type="submit"
                 className="btn-primary h-11 w-full text-[14.5px]"
                 disabled={busy || totpCode.trim().length !== 6}
               >

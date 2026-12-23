@@ -141,7 +141,7 @@ export default function BulkCheck({ me }: { me?: Me }) {
                   <Square className="h-4 w-4" /> Stop
                 </button>
               )}
-              <button className="btn-primary h-10 px-5" disabled={running || (!text.trim() && !files.length) || !analyst}>
+              <button type="submit" className="btn-primary h-10 px-5" disabled={running || (!text.trim() && !files.length) || !analyst}>
                 {running ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Check all
               </button>
             </div>

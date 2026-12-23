@@ -32,7 +32,7 @@ export default function SearchPage() {
   const { data, error, loading, reload } = useApi<Results>("search", { q, all: all ? "true" : undefined });
   useEffect(() => setText(q), [q]);
   useEffect(() => {
-    if (data?.open) nav(data.open, { replace: true }); // an exact hit opens its page
+    if (data?.open) void nav(data.open, { replace: true }); // an exact hit opens its page
   }, [data?.open, nav]);
 
   const submit = (e: FormEvent) => {
@@ -51,7 +51,7 @@ export default function SearchPage() {
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
             <input value={text} onChange={(e) => setText(e.target.value)} className="ctl h-11 w-full pl-10 text-[14.5px]" placeholder="185.220.101.34, CVE-2024-3400, T1059, Emotet, tag:phishing" autoFocus maxLength={300} />
           </label>
-          <button className="btn-primary h-11 px-5" disabled={!text.trim()}>Search</button>
+          <button type="submit" className="btn-primary h-11 px-5" disabled={!text.trim()}>Search</button>
         </form>
         {q && !all && data && !data.open && (
           <p className="mt-2 text-[12.5px] text-ink-faint">

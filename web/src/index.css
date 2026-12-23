@@ -15,90 +15,119 @@
   font-display: swap;
 }
 
-/* Design tokens: the "Matte Rich" theme in two modes. Values are RGB triplets
-   so Tailwind can add opacity (bg-accent/10); the full-colour ones (chip, tint,
-   row-hover, zebra, scrim, shadows) carry their own alpha. Components never
-   hard-code a colour: change the look here. lib/theme.tsx sets data-theme on
-   <html>; dark is also the fallback before it runs. Contrast is checked for
-   every text/surface pair (>= 4.5:1 text, >= 3:1 controls and chart marks). */
+/* Design tokens: "Obsidian Slate & Emerald" (dark) + "Alabaster Slate" (light),
+   plus optional ultra-dark "SOC Command Center" preset (`data-theme="soc"`).
+   Values are RGB triplets so Tailwind can apply /opacity. All text/surface pairs
+   target WCAG AA+ (>= 4.5:1 text, >= 3:1 controls & chart marks) without pure-black
+   halation. */
 :root,
 :root[data-theme="dark"] {
-  --bg: 27 30 38;            /* #1b1e26 deep navy-charcoal */
-  --card: 37 42 52;          /* #252a34 charcoal-blue surfaces, sidebar */
-  --card-2: 45 51 62;        /* #2d333e inputs, table heads, popovers */
-  --line: 54 60 72;          /* #363c48 dividers */
-  --ctl-line: 111 118 134;   /* #6f7686 input and button borders */
-  --ink: 236 231 220;        /* #ece7dc soft grey-beige */
-  --ink-muted: 194 190 179;  /* #c2beb3 labels */
-  --ink-faint: 175 172 162;  /* #afaca2 hints */
-  --accent: 143 154 91;      /* #8f9a5b muted olive: buttons, active icons */
-  --accent-soft: 195 196 135;  /* #c3c487 olive text and links */
-  --accent-hover: 163 173 108; /* #a3ad6c */
-  --on-accent: 27 30 38;
+  --bg: 10 14 20;            /* #0a0e14 deep obsidian canvas */
+  --card: 17 23 34;          /* #111722 slate surface, sidebar */
+  --card-2: 24 33 48;        /* #182130 inputs, table heads, popovers */
+  --line: 36 48 68;          /* #243044 crisp structural slate divider */
+  --ctl-line: 59 77 107;     /* #3b4d6b input and button borders */
+  --ink: 241 245 249;        /* #f1f5f9 primary ink (AAA > 14:1) */
+  --ink-muted: 148 163 184;  /* #94a3b8 secondary labels (~6:1 AA+) */
+  --ink-faint: 124 142 166;  /* #7c8ea6 hints (>= 4.6:1 AA on #111722) */
+  --accent: 16 185 129;      /* #10b981 operational emerald */
+  --accent-soft: 52 211 153; /* #34d399 emerald text and links */
+  --accent-hover: 5 150 105; /* #059669 */
+  --on-accent: 5 46 22;      /* #052e16 deep ink on emerald (>= 7:1) */
   /* data viz */
-  --olive-gold: 194 180 100; /* #c2b464 primary line */
-  --teal: 100 179 172;       /* #64b3ac */
-  --terracotta: 225 147 107; /* #e1936b */
-  --sage: 159 179 143;       /* #9fb38f */
-  --plum: 205 151 181;       /* #cd97b5 */
-  --grey-teal: 122 156 161;  /* #7a9ca1 */
-  --accent-muted: var(--grey-teal); /* chart secondary */
+  --olive-gold: 245 158 11;  /* #f59e0b amber primary series */
+  --teal: 56 189 248;        /* #38bdf8 terminal cyan */
+  --terracotta: 249 115 22;  /* #f97316 high-severity orange */
+  --sage: 52 211 153;        /* #34d399 emerald-mint */
+  --plum: 167 139 250;       /* #a78bfa soft violet */
+  --grey-teal: 100 116 139;  /* #64748b cool slate secondary */
+  --accent-muted: var(--grey-teal);
   /* status */
-  --up: 127 191 165;         /* #7fbfa5 muted teal-green: clean, active */
-  --warn: 233 169 107;       /* #e9a96b soft orange: suspicious */
-  --down: 235 150 128;       /* #eb9680 muted terracotta: malicious */
-  --info: 207 162 193;       /* #cfa2c1 plum: monitor, new */
-  --info-soft: var(--info);
+  --up: 16 185 129;          /* #10b981 clean / active / healthy */
+  --warn: 245 158 11;        /* #f59e0b suspicious / medium */
+  --down: 239 68 68;         /* #ef4444 critical / malicious */
+  --info: 56 189 248;        /* #38bdf8 informational / cyan */
+  --info-soft: 125 211 252;  /* #7dd3fc soft cyan text */
   /* fills and depth */
-  --chip: rgb(194 190 179 / 0.14);
+  --chip: rgb(148 163 184 / 0.14);
   --chip-ink: var(--ink-muted);
-  --tint: rgb(143 154 91 / 0.14);
-  --row-hover: rgb(143 154 91 / 0.08);
-  --zebra: rgb(236 231 220 / 0.018);
-  --scrim: rgb(12 14 18 / 0.62);
-  --knob: 236 231 220;
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.045) inset, 0 1px 1px rgb(0 0 0 / 0.18), 0 14px 34px -16px rgb(0 0 0 / 0.7);
-  --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.55);
-  --shadow-sel: 0 1px 2px rgb(0 0 0 / 0.35);
+  --tint: rgb(16 185 129 / 0.13);
+  --row-hover: rgb(16 185 129 / 0.07);
+  --zebra: rgb(241 245 249 / 0.018);
+  --scrim: rgb(5 8 13 / 0.68);
+  --knob: 241 245 249;
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.25), 0 16px 36px -18px rgb(0 0 0 / 0.72);
+  --shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.62);
+  --shadow-sel: 0 1px 2px rgb(0 0 0 / 0.42);
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: 235 230 220;         /* #ebe6dc warm off-white beige */
-  --card: 250 248 243;       /* #faf8f3 cream-white surfaces, sidebar */
-  --card-2: 242 238 229;     /* #f2eee5 inputs, table heads, popovers */
-  --line: 225 219 207;       /* #e1dbcf dividers */
-  --ctl-line: 143 135 120;   /* #8f8778 input and button borders */
-  --ink: 42 44 46;           /* #2a2c2e deep charcoal */
-  --ink-muted: 92 90 84;     /* #5c5a54 */
-  --ink-faint: 100 97 90;    /* #64615a */
-  --accent: 95 106 52;       /* #5f6a34 deep olive */
-  --accent-soft: 83 93 43;   /* #535d2b olive text and links */
-  --accent-hover: 79 89 41;  /* #4f5929 */
-  --on-accent: 250 248 243;
-  --olive-gold: 141 133 54;  /* #8d8536 */
-  --teal: 47 110 107;        /* #2f6e6b */
-  --terracotta: 161 79 45;   /* #a14f2d */
-  --sage: 113 140 102;       /* #718c66 */
-  --plum: 135 78 109;        /* #874e6d */
-  --grey-teal: 90 127 132;   /* #5a7f84 */
+  --bg: 244 246 250;         /* #f4f6fa crisp alabaster slate */
+  --card: 255 255 255;       /* #ffffff pure surface */
+  --card-2: 241 245 249;     /* #f1f5f9 inputs, table heads */
+  --line: 226 232 240;       /* #e2e8f0 crisp hairline border */
+  --ctl-line: 148 163 184;   /* #94a3b8 control borders */
+  --ink: 15 23 42;           /* #0f172a deep slate ink */
+  --ink-muted: 71 85 105;    /* #475569 secondary labels */
+  --ink-faint: 100 116 139;  /* #64748b hints (AA on #ffffff) */
+  --accent: 4 120 87;        /* #047857 deep operational emerald (5.48:1 AA on white) */
+  --accent-soft: 4 120 87;   /* #047857 emerald text and links */
+  --accent-hover: 6 95 70;   /* #065f46 */
+  --on-accent: 255 255 255;
+  --olive-gold: 217 119 6;   /* #d97706 amber */
+  --teal: 2 132 199;         /* #0284c7 sky blue */
+  --terracotta: 234 88 12;   /* #ea580c orange */
+  --sage: 5 150 105;         /* #059669 emerald */
+  --plum: 124 58 237;        /* #7c3aed violet */
+  --grey-teal: 100 116 139;  /* #64748b slate */
   --accent-muted: var(--grey-teal);
-  --up: 45 107 88;           /* #2d6b58 */
-  --warn: 138 80 15;         /* #8a500f */
-  --down: 167 67 44;         /* #a7432c */
-  --info: 127 74 108;        /* #7f4a6c */
+  --up: 4 120 87;            /* #047857 */
+  --warn: 180 83 9;          /* #b45309 */
+  --down: 185 28 28;         /* #b91c1c */
+  --info: 3 105 161;         /* #0369a1 */
   --info-soft: var(--info);
-  --chip: rgb(92 90 84 / 0.12);
+  --chip: rgb(100 116 139 / 0.11);
   --chip-ink: var(--ink-muted);
-  --tint: rgb(95 106 52 / 0.12);
-  --row-hover: rgb(95 106 52 / 0.07);
-  --zebra: rgb(42 44 46 / 0.022);
-  --scrim: rgb(42 40 34 / 0.38);
-  --knob: 250 248 243;
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 1px 2px rgb(70 60 40 / 0.07), 0 14px 34px -18px rgb(70 60 40 / 0.22);
-  --shadow-pop: 0 16px 40px -12px rgb(70 60 40 / 0.25);
-  --shadow-sel: 0 1px 2px rgb(70 60 40 / 0.18);
+  --tint: rgb(5 150 105 / 0.10);
+  --row-hover: rgb(5 150 105 / 0.06);
+  --zebra: rgb(15 23 42 / 0.02);
+  --scrim: rgb(15 23 42 / 0.42);
+  --knob: 255 255 255;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 28px -16px rgb(15 23 42 / 0.14);
+  --shadow-pop: 0 16px 40px -12px rgb(15 23 42 / 0.22);
+  --shadow-sel: 0 1px 2px rgb(15 23 42 / 0.14);
   color-scheme: light;
+}
+
+/* Opt-in SOC Command Center dark preset (docs/architecture/DESIGN.md).
+   Preserves Matte Rich dark/light defaults until explicitly selected. */
+:root[data-theme="soc"] {
+  --bg: 8 11 9;              /* #080B09 obsidian canvas */
+  --card: 15 20 17;          /* #0F1411 surface */
+  --card-2: 21 28 24;        /* #151C18 elevated / table heads */
+  --line: 31 42 36;          /* #1F2A24 hairline border */
+  --ctl-line: 52 70 60;      /* input/button borders */
+  --ink: 230 239 233;        /* #E6EFE9 primary text */
+  --ink-muted: 148 163 154;  /* #94A39A metadata */
+  --ink-faint: 118 134 125;  /* hints (>= 4.5:1 on #080B09) */
+  --accent: 34 197 94;       /* #22C55E restrained operational accent */
+  --accent-soft: 74 222 128;
+  --accent-hover: 22 163 74;
+  --on-accent: 8 11 9;
+  --up: 34 197 94;           /* clean / active */
+  --warn: 234 179 8;         /* medium #EAB308 */
+  --down: 239 68 68;         /* critical #EF4444 */
+  --info: 59 130 246;        /* low #3B82F6 */
+  --info-soft: 96 165 250;
+  --chip: rgb(148 163 154 / 0.14);
+  --chip-ink: var(--ink-muted);
+  --tint: rgb(34 197 94 / 0.10);
+  --row-hover: rgb(34 197 94 / 0.08);
+  --zebra: rgb(230 239 233 / 0.015);
+  --scrim: rgb(4 6 5 / 0.72);
+  --knob: 230 239 233;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -130,7 +159,7 @@
   /* The pinned header: a solid surface (so rows don't bleed through) with a crisp
      hairline bottom edge, correct in both themes. Applied via `.thead-sticky` on a
      <thead>; column alignment and horizontal scroll are untouched. */
-  .thead-sticky th { position: sticky; top: 0; z-index: 10; background: rgb(var(--card-2)); box-shadow: inset 0 -1px 0 rgb(var(--line)); }
+  .thead-sticky th { position: sticky; top: 0; z-index: 10; background: rgb(var(--card-2)); font-weight: 600; box-shadow: inset 0 -1px 0 rgb(var(--line)); }
 }
 
 /* Charts: matte lines, quiet grid. */

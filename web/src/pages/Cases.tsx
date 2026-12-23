@@ -31,7 +31,7 @@ export default function Cases({ me }: { me?: Me }) {
     setError(undefined);
     try {
       const c = await send<CaseDetail>("POST", "/api/v1/cases", { title, severity, tlp, summary });
-      nav(`/cases/${c.id}`);
+      void nav(`/cases/${c.id}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -104,7 +104,7 @@ export default function Cases({ me }: { me?: Me }) {
               </div>
               <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={4} className="ctl h-auto w-full py-2" placeholder="What happened, how it was found" maxLength={20000} />
             </fieldset>
-            <button className="btn-primary w-full" disabled={!analyst || !title.trim() || busy}>
+            <button type="submit" className="btn-primary w-full" disabled={!analyst || !title.trim() || busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Open case
             </button>
             {error && <p className="text-[12.5px] text-down">{error}</p>}

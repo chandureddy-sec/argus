@@ -1,0 +1,31 @@
+{
+  "safety-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const j=JSON.parse(d||'{}');const cmd=String((j.toolCall&&j.toolCall.arguments&&j.toolCall.arguments.CommandLine)||'');const bad=/rm\\s+-rf\\s+\\/($|\\s)|semgrep.*--config\\s+auto(?!.*--metrics=off)|git\\s+(add|commit).*(\\.env\\b|\\.pem\\b|\\.key\\b)/i.test(cmd);console.log(JSON.stringify(bad?{decision:'deny',reason:'Blocked by Argus safety-gate (destructive rm, semgrep auto without --metrics=off, or secret file)'}:{decision:'allow'}));}catch(e){console.log(JSON.stringify({decision:'allow'}));}})\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "post-edit-lint": {
+    "enabled": false,
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd ../threatlens && uv run ruff check src",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

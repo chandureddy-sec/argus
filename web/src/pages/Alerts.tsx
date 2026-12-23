@@ -120,7 +120,7 @@ function RuleForm({ channels, onSaved }: { channels: Channel[]; onSaved: () => v
         </div>
       </div>
       <div className="flex items-end justify-end">
-        <button className="btn-primary h-9" disabled={busy || !chosen.length || !name.trim()}>
+        <button type="submit" className="btn-primary h-9" disabled={busy || !chosen.length || !name.trim()}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add rule
         </button>
       </div>

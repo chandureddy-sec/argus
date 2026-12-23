@@ -65,7 +65,7 @@ export default function FeedView({ me }: { me?: Me }) {
     setBusy("rm");
     try {
       await send("DELETE", `/api/v1/sources/custom/${name}`);
-      nav("/feeds");
+      void nav("/feeds");
     } catch (e) {
       setMsg((e as Error).message);
       setBusy(undefined);

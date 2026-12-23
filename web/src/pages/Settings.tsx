@@ -124,9 +124,11 @@ function TeamSection({ me }: { me?: Me }) {
 
   const generateRandomPassword = () => {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
+    const buf = new Uint32Array(16);
+    crypto.getRandomValues(buf);
     let pwd = "";
-    for (let i = 0; i < 16; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (const v of buf) {
+      pwd += chars.charAt(v % chars.length);
     }
     return pwd;
   };
@@ -1168,7 +1170,7 @@ function SecuritySection({ me }: { me?: Me }) {
 
           {isAdmin && (
             <div className="flex items-center gap-3">
-              <button className="btn-primary" disabled={ssoBusy}>
+              <button type="submit" className="btn-primary" disabled={ssoBusy}>
                 {ssoBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save SSO settings
               </button>
               {ssoMsg && (
@@ -1568,7 +1570,7 @@ function PolicyCard({ s, reload }: { s: SettingsData; reload: () => void }) {
         </ul>
         {s.canEdit && (
           <div className="flex items-center gap-3">
-            <button className="btn-primary" disabled={busy}>
+            <button type="submit" className="btn-primary" disabled={busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save policy
             </button>
             {msg && <span className={`text-[13px] ${msg.ok ? "text-up" : "text-down"}`}>{msg.text}</span>}
@@ -1680,7 +1682,7 @@ function ExportCard({ s, reload }: { s: SettingsData; reload: () => void }) {
             maxLength={64}
             required
           />
-          <button className="btn-primary" disabled={busy === "new"}>
+          <button type="submit" className="btn-primary" disabled={busy === "new"}>
             {busy === "new" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create token
           </button>
         </form>
@@ -1775,7 +1777,7 @@ function NeverBlockCard() {
             minLength={3}
             required
           />
-          <button className="btn-primary" disabled={busy}>
+          <button type="submit" className="btn-primary" disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </button>
         </form>

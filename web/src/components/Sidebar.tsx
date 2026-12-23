@@ -1,10 +1,10 @@
 import {
+  Activity,
   ChevronDown,
   Crosshair,
   Home,
   PanelLeftClose,
   PanelLeftOpen,
-  Radar,
   Search,
   Settings,
   ShieldBan,
@@ -23,6 +23,8 @@ interface Child {
   to?: string;
   href?: string;
   end?: boolean;
+  /** Optional sub-domain heading rendered above this item (e.g., Recon, SAST, DAST). */
+  section?: string;
 }
 
 interface Item {
@@ -34,71 +36,82 @@ interface Item {
 
 const NAV: Item[] = [
   {
-    label: "Home",
+    label: "Overview",
     icon: Home,
     children: [
-      { label: "Overview", to: "/", end: true },
+      { section: "Command", label: "Dashboard", to: "/", end: true },
       { label: "Threat landscape", to: "/landscape" },
-      { label: "Assets", to: "/assets" },
+      { section: "Inventory", label: "Assets", to: "/assets" },
+      { label: "Global search", to: "/search" },
     ],
   },
   {
-    label: "Attack surface",
-    icon: Radar,
+    label: "VAPT",
+    icon: ShieldCheck,
     children: [
-      { label: "New scan", to: "/scans/new" },
-      { label: "Scans", to: "/scans", end: true },
-      { label: "Compare", to: "/scans/compare" },
+      { section: "Recon & Surface", label: "Passive recon", to: "/scans/new?mode=passive" },
+      { label: "Scan history", to: "/scans", end: true },
+      { label: "Compare scans", to: "/scans/compare" },
       { label: "Monitors", to: "/monitors" },
+      { label: "Lookalike domains", to: "/lookalikes" },
+      { section: "SAST", label: "Code quality (SAST)", to: "/code-quality" },
+      { section: "DAST & Exposure", label: "Active scan (DAST)", to: "/scans/new?mode=active" },
+      { label: "Vulnerabilities (CVE)", to: "/vulnerabilities" },
     ],
   },
   {
-    label: "Threat intel",
+    label: "Threat Intel",
     icon: Crosshair,
     children: [
-      { label: "Verify", to: "/verify" },
+      { section: "Triage & Lookup", label: "Verify IOC", to: "/verify" },
       { label: "Bulk check", to: "/bulk" },
       { label: "Indicators", to: "/indicators" },
-      { label: "Vulnerabilities", to: "/vulnerabilities" },
-      { label: "ATT&CK", to: "/attack" },
-      { label: "Detections", to: "/detections" },
-      { label: "Lookalike domains", to: "/lookalikes" },
+      { section: "Intelligence", label: "ATT&CK matrix", to: "/attack" },
       { label: "Report assistant", to: "/assistant" },
-      { label: "Products", to: "/products" },
+      { label: "Intel products", to: "/products" },
+    ],
+  },
+  {
+    label: "SIEM & Detections",
+    icon: Activity,
+    children: [
+      { section: "Engineering", label: "Detections & hunts", to: "/detections" },
+      { section: "Monitoring", label: "Event stream (OCSF)", to: "/events" },
+      { label: "Alerts", to: "/alerts" },
     ],
   },
   {
     label: "Response",
     icon: ShieldBan,
     children: [
-      { label: "Cases", to: "/cases" },
+      { section: "Containment", label: "Cases", to: "/cases" },
       { label: "Blocklist", to: "/blocklist" },
-      { label: "Alerts", to: "/alerts" },
     ],
   },
   {
     label: "Platform",
     icon: Settings,
     children: [
-      { label: "Feed catalog", to: "/feeds" },
+      { section: "Data & Feeds", label: "Feed catalog", to: "/feeds" },
       { label: "Integrations", to: "/integrations" },
+      { section: "Administration", label: "Audit log", to: "/audit" },
       { label: "Settings", to: "/settings" },
-      { label: "Audit log", to: "/audit" },
-      { label: "Search", to: "/search" },
     ],
   },
 ];
 
-function isActive(path: string, c: Child): boolean {
+function isActive(path: string, search: string, c: Child): boolean {
   if (!c.to) return false;
-  return c.end ? path === c.to : path === c.to || path.startsWith(`${c.to}/`);
+  const [targetPath, targetQuery] = c.to.split("?");
+  if (targetQuery) {
+    return path === targetPath && search === `?${targetQuery}`;
+  }
+  return c.end ? path === targetPath : path === targetPath || path.startsWith(`${targetPath}/`);
 }
 
-/** Groups that start expanded on a cold load: the two areas of the daily analyst
- * loop (PRODUCT.md). Response and Platform stay collapsed to keep the rail quiet;
- * any group with an active child also opens. Named instead of inlined so the
- * default is self-documenting rather than a magic condition. */
-const DEFAULT_OPEN: ReadonlySet<string> = new Set(["Attack surface", "Threat intel"]);
+/** Groups that start expanded on a cold load: the core VAPT and Threat Intel loops.
+ * Any group containing the active route also auto-expands. */
+const DEFAULT_OPEN: ReadonlySet<string> = new Set(["VAPT", "Threat Intel"]);
 
 /** True at the `lg` breakpoint (1024px) — the seam where the sidebar can become a
  * rail. Read synchronously on first render so the layout never flashes. */
@@ -117,15 +130,15 @@ function useIsDesktop(): boolean {
 
 /** Expanded group: a collapsible accordion with nested children. */
 function Group({ item }: { item: Item }) {
-  const path = useLocation().pathname;
-  const hasActive = item.children?.some((c) => isActive(path, c)) ?? false;
+  const { pathname: path, search } = useLocation();
+  const hasActive = item.children?.some((c) => isActive(path, search, c)) ?? false;
   const [open, setOpen] = useState(hasActive || DEFAULT_OPEN.has(item.label));
   useEffect(() => {
     if (hasActive) setOpen(true);
   }, [hasActive]);
   const Icon = item.icon;
-  const cls = `group flex h-10 w-full items-center gap-3 rounded-ctl px-3 text-[14px] font-medium transition-colors ${
-    hasActive ? "text-ink" : "text-ink-muted hover:bg-card-2 hover:text-ink"
+  const cls = `group flex h-10 w-full items-center gap-3 rounded-ctl px-3 text-[14px] font-semibold tracking-[-0.01em] transition-colors ${
+    hasActive ? "bg-card-2/80 text-ink" : "text-ink-muted hover:bg-card-2/60 hover:text-ink"
   }`;
   const inner = (
     <>
@@ -148,7 +161,7 @@ function Group({ item }: { item: Item }) {
       {item.children && open && (
         <ul className="relative mb-1 ml-[21px] mt-0.5 space-y-0.5 border-l border-line pl-3">
           {item.children.map((c) => {
-            const active = isActive(path, c);
+            const active = isActive(path, search, c);
             const cls2 = `relative flex h-9 items-center justify-between rounded-ctl px-3 text-[13.5px] transition-colors ${
               active
                 ? "bg-tint font-medium text-ink before:absolute before:-left-[13px] before:top-1/2 before:h-5 before:w-[2px] before:-translate-y-1/2 before:rounded-full before:bg-accent"
@@ -156,6 +169,12 @@ function Group({ item }: { item: Item }) {
             }`;
             return (
               <li key={c.label}>
+                {c.section && (
+                  <p className="mt-3 flex items-center gap-2 border-t border-line/70 px-3 pb-1 pt-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-ink first:mt-0.5 first:border-t-0 first:pt-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent/80" aria-hidden="true" />
+                    {c.section}
+                  </p>
+                )}
                 {c.to ? (
                   <Link to={c.to} aria-current={active ? "page" : undefined} className={cls2}>
                     {c.label}
@@ -178,8 +197,8 @@ function Group({ item }: { item: Item }) {
  * group's children. Works with mouse (hover + click), keyboard (Enter/Space/Arrow to
  * open, Arrow to move, Esc to close and return focus) and touch (tap = click). */
 function RailGroup({ item }: { item: Item }) {
-  const path = useLocation().pathname;
-  const hasActive = item.children?.some((c) => isActive(path, c)) ?? false;
+  const { pathname: path, search } = useLocation();
+  const hasActive = item.children?.some((c) => isActive(path, search, c)) ?? false;
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -278,12 +297,18 @@ function RailGroup({ item }: { item: Item }) {
           <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{item.label}</p>
           <ul className="space-y-0.5">
             {item.children.map((c) => {
-              const active = isActive(path, c);
+              const active = isActive(path, search, c);
               const cls = `flex h-9 items-center rounded-ctl px-3 text-[13.5px] transition-colors ${
                 active ? "bg-tint font-medium text-ink" : "text-ink-muted hover:bg-card-2 hover:text-ink"
               }`;
               return (
                 <li key={c.label}>
+                  {c.section && (
+                    <p className="mt-1.5 flex items-center gap-1.5 border-t border-line/70 px-3 pb-0.5 pt-2 text-[10.5px] font-bold uppercase tracking-[0.06em] text-ink first:mt-0 first:border-t-0 first:pt-1">
+                      <span className="h-1 w-1 rounded-full bg-accent/80" aria-hidden="true" />
+                      {c.section}
+                    </p>
+                  )}
                   {c.to ? (
                     <Link role="menuitem" tabIndex={-1} to={c.to} aria-current={active ? "page" : undefined} className={cls} onClick={() => setOpen(false)}>
                       {c.label}
@@ -409,7 +434,7 @@ export default function Sidebar({
               onSubmit={(e) => {
                 e.preventDefault();
                 const q = new FormData(e.currentTarget).get("q");
-                if (typeof q === "string" && q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+                if (typeof q === "string" && q.trim()) void navigate(`/search?q=${encodeURIComponent(q.trim())}`);
               }}
             >
               <label className="relative block">
@@ -419,15 +444,15 @@ export default function Sidebar({
               </label>
             </form>
 
-            <nav className="flex-1 overflow-y-auto px-3 pb-4">
-              <ul className="space-y-0.5">
+            <nav className="flex-1 scroll-pb-6 overflow-y-auto px-3 pb-6">
+              <ul className="space-y-1">
                 {NAV.map((item) => (
                   <Group key={item.label} item={item} />
                 ))}
               </ul>
             </nav>
 
-            <div className="border-t border-line p-4">
+            <div className="shrink-0 border-t border-line bg-card p-4 shadow-[0_-8px_20px_-16px_rgb(0_0_0_/_0.5)]">
               <div className="mb-3 flex items-center gap-3">
                 <Avatar initials={me?.initials ?? "…"} />
                 <div className="min-w-0 flex-1">

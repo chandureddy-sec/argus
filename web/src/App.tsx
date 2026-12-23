@@ -5,38 +5,40 @@ import Topbar from "./components/Topbar";
 import { useApi, type Me } from "./lib/api";
 import { CrumbsProvider, usePage } from "./lib/page";
 import { ThemeProvider } from "./lib/theme";
-import Assets from "./pages/Assets";
-import Attack from "./pages/Attack";
-import EntityView from "./pages/EntityView";
-import Landscape from "./pages/Landscape";
 import Login from "./pages/Login";
-import SearchPage from "./pages/SearchPage";
-import VulnView from "./pages/VulnView";
-import Vulnerabilities from "./pages/Vulnerabilities";
-import Blocklist from "./pages/Blocklist";
-import Alerts from "./pages/Alerts";
-import Detections from "./pages/Detections";
-import Integrations from "./pages/Integrations";
-import BulkCheck from "./pages/BulkCheck";
-import Cases from "./pages/Cases";
-import CaseView from "./pages/CaseView";
-import Compare from "./pages/Compare";
-import FeedForm from "./pages/FeedForm";
-import Feeds from "./pages/Feeds";
-import FeedView from "./pages/FeedView";
-import Indicators from "./pages/Indicators";
-import IndicatorView from "./pages/IndicatorView";
-import Job from "./pages/Job";
-import Monitors from "./pages/Monitors";
-import NewScan from "./pages/NewScan";
 import Reports from "./pages/Reports";
-import ScanView from "./pages/ScanView";
-import Scans from "./pages/Scans";
-import Settings from "./pages/Settings";
-import Verify from "./pages/Verify";
 
-// Phase 8 pages load on first visit: the main bundle stays under the size budget.
+// Route-level code splitting: keeps the initial bundle lean (docs/architecture/CONSTRAINTS.md).
+const Assets = lazy(() => import("./pages/Assets"));
+const Attack = lazy(() => import("./pages/Attack"));
+const EntityView = lazy(() => import("./pages/EntityView"));
+const Landscape = lazy(() => import("./pages/Landscape"));
+const SearchPage = lazy(() => import("./pages/SearchPage"));
+const VulnView = lazy(() => import("./pages/VulnView"));
+const Vulnerabilities = lazy(() => import("./pages/Vulnerabilities"));
+const Blocklist = lazy(() => import("./pages/Blocklist"));
+const Alerts = lazy(() => import("./pages/Alerts"));
+const Detections = lazy(() => import("./pages/Detections"));
+const Events = lazy(() => import("./pages/Events"));
+const Integrations = lazy(() => import("./pages/Integrations"));
+const BulkCheck = lazy(() => import("./pages/BulkCheck"));
+const Cases = lazy(() => import("./pages/Cases"));
+const CaseView = lazy(() => import("./pages/CaseView"));
+const Compare = lazy(() => import("./pages/Compare"));
+const FeedForm = lazy(() => import("./pages/FeedForm"));
+const Feeds = lazy(() => import("./pages/Feeds"));
+const FeedView = lazy(() => import("./pages/FeedView"));
+const Indicators = lazy(() => import("./pages/Indicators"));
+const IndicatorView = lazy(() => import("./pages/IndicatorView"));
+const Job = lazy(() => import("./pages/Job"));
+const Monitors = lazy(() => import("./pages/Monitors"));
+const NewScan = lazy(() => import("./pages/NewScan"));
+const ScanView = lazy(() => import("./pages/ScanView"));
+const Scans = lazy(() => import("./pages/Scans"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Verify = lazy(() => import("./pages/Verify"));
 const Assistant = lazy(() => import("./pages/Assistant"));
+const CodeQuality = lazy(() => import("./pages/CodeQuality"));
 const Lookalikes = lazy(() => import("./pages/Lookalikes"));
 const Products = lazy(() => import("./pages/Products"));
 
@@ -117,11 +119,13 @@ function Shell() {
                 <Route path="/feeds/:name/edit" element={<FeedForm me={me} />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/audit" element={<Settings initialTab="audit" />} />
+                <Route path="/code-quality" element={<CodeQuality />} />
                 <Route path="/landscape" element={<Landscape />} />
                 <Route path="/vulnerabilities" element={<Vulnerabilities />} />
                 <Route path="/vulnerabilities/:cve" element={<VulnView me={me} />} />
                 <Route path="/attack" element={<Attack />} />
                 <Route path="/detections" element={<Detections me={me} />} />
+                <Route path="/events" element={<Events me={me} />} />
                 <Route path="/products" element={<Products me={me} />} />
                 <Route path="/lookalikes" element={<Lookalikes me={me} />} />
                 <Route path="/assistant" element={<Assistant me={me} />} />

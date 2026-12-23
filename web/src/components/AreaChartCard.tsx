@@ -72,7 +72,7 @@ export default function AreaChartCard() {
               className="cursor-pointer"
               onClick={(st: { activeTooltipIndex?: number | string | null }) => {
                 const p = data.points[Number(st?.activeTooltipIndex ?? -1)];
-                if (p) nav(`/indicators?added_from=${encodeURIComponent(p.from)}&added_until=${encodeURIComponent(p.to)}&min_score=30&sort=priority`);
+                if (p) void nav(`/indicators?added_from=${encodeURIComponent(p.from)}&added_until=${encodeURIComponent(p.to)}&min_score=30&sort=priority`);
               }}
             >
               <defs>

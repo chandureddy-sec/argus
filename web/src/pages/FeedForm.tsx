@@ -75,7 +75,7 @@ export default function FeedForm({ me }: { me?: Me }) {
       const s = name
         ? await send<SourceOut>("PUT", `/api/v1/sources/custom/${name}`, body)
         : await send<SourceOut>("POST", "/api/v1/sources/custom", body);
-      nav(`/feeds/${s.name}`);
+      void nav(`/feeds/${s.name}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -211,7 +211,7 @@ export default function FeedForm({ me }: { me?: Me }) {
             {error && <p role="alert" className="rounded-ctl border border-down/30 bg-down/[0.07] px-3 py-2 text-[13.5px] text-down">{error}</p>}
             <div className="flex items-center justify-between gap-3 border-t border-line pt-5">
               <p className="text-[12px] text-ink-faint">Fetched like every feed: http(s) only, no private address unless allowed above, at most 20 MB, at most every 5 minutes.</p>
-              <button className="btn-primary h-10 px-5" disabled={busy}>
+              <button type="submit" className="btn-primary h-10 px-5" disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {name ? "Save changes" : "Add feed"}
               </button>
             </div>

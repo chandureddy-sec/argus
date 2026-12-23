@@ -60,7 +60,7 @@ export default function BarChartCard() {
                 if (!d) return;
                 const next = new Date(`${d.date}T00:00:00Z`);
                 next.setUTCDate(next.getUTCDate() + 1);
-                nav(`/indicators?added_from=${d.date}&added_until=${next.toISOString().slice(0, 10)}&sort=priority`);
+                void nav(`/indicators?added_from=${d.date}&added_until=${next.toISOString().slice(0, 10)}&sort=priority`);
               }}
             >
               <CartesianGrid vertical={false} />

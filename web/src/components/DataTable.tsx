@@ -11,7 +11,8 @@ import {
   Shapes,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useApi, useDebounced, type Family, type IndicatorRow, type Page } from "../lib/api";
 import { refang } from "../lib/ioc";
 import { Empty, Failed, Skeleton } from "./states";
@@ -52,6 +53,10 @@ export default function DataTable() {
   const [status, setStatus] = useState("All statuses");
   const [type, setType] = useState("All types");
   const [page, setPage] = useState(1);
+  const [compact, setCompact] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
   const search = useDebounced(q);
   const params = {
     q: search,
@@ -62,10 +67,36 @@ export default function DataTable() {
   };
   const { data, error, loading, reload } = useApi<Page<IndicatorRow>>("indicators", params);
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / SIZE));
+  const rowPad = compact ? "py-1.5" : "py-3.5";
   const reset = (set: (v: string) => void) => (v: string) => {
     set(v);
     setPage(1);
+    setActiveIdx(-1);
   };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT" || target?.isContentEditable;
+      if (e.key === "/" && !typing) {
+        e.preventDefault();
+        filterRef.current?.focus();
+        return;
+      }
+      if (typing || !data?.items.length) return;
+      if (e.key === "j") {
+        setActiveIdx((i) => Math.min(data.items.length - 1, i + 1));
+      } else if (e.key === "k") {
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "Enter" && activeIdx >= 0 && data.items[activeIdx]) {
+        void navigate(`/indicators/${data.items[activeIdx].id}`);
+      } else if (e.key === "Escape") {
+        setActiveIdx(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [data, activeIdx, navigate]);
 
   return (
     <Card delay={280} className="!p-0">
@@ -79,11 +110,14 @@ export default function DataTable() {
           <label className="relative flex-1 sm:max-w-xs">
             <span className="sr-only">Filter indicators</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-            <input value={q} onChange={(e) => reset(setQ)(e.target.value)} className="ctl h-8 w-full pl-9 text-[13px]" placeholder="Filter by value (defanged is fine)" />
+            <input ref={filterRef} value={q} onChange={(e) => reset(setQ)(e.target.value)} className="ctl h-8 w-full pl-9 text-[13px]" placeholder="Filter by value (press / to focus)" />
           </label>
           <div className="flex gap-2">
             <Select value={status} options={STATUSES.map(([l]) => l)} onChange={reset(setStatus)} label="Status" />
             <Select value={type} options={TYPES.map(([l]) => l)} onChange={reset(setType)} label="Type" />
+            <button type="button" className="btn-ghost h-8 px-2.5 text-[12px]" onClick={() => setCompact((v) => !v)} title="Toggle compact triage density">
+              {compact ? "Comfy" : "Compact"}
+            </button>
           </div>
         </div>
       </div>
@@ -113,12 +147,13 @@ export default function DataTable() {
             {data?.items.map((r, i) => {
               const Icon = ICON[r.type] ?? Shapes;
               const [label, pill] = PILL[r.status] ?? PILL.active;
+              const selected = i === activeIdx;
               return (
-                <tr key={r.id} className="group border-b border-line/70 transition-colors odd:bg-zebra hover:bg-row-hover">
-                  <td className="relative py-3.5 pl-6 text-ink-faint tabular-nums before:absolute before:left-0 before:top-0 before:h-full before:w-[2px] before:bg-accent before:opacity-0 before:transition-opacity group-hover:before:opacity-100">
+                <tr key={r.id} onClick={() => setActiveIdx(i)} className={`group border-b border-line/70 transition-colors odd:bg-zebra hover:bg-row-hover ${selected ? "bg-tint" : ""}`}>
+                  <td className={`relative ${rowPad} pl-6 text-ink-faint tabular-nums before:absolute before:left-0 before:top-0 before:h-full before:w-[2px] before:bg-accent before:transition-opacity ${selected ? "before:opacity-100" : "before:opacity-0 group-hover:before:opacity-100"}`}>
                     {(page - 1) * SIZE + i + 1}
                   </td>
-                  <td className="py-3.5 pr-4">
+                  <td className={`${rowPad} pr-4`}>
                     <a href={`/app/indicators/${r.id}`} className="flex items-center gap-3">
                       <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent-soft ring-1 ring-accent/20" title={r.typeLabel}>
                         <Icon className="h-4 w-4" />
@@ -131,16 +166,16 @@ export default function DataTable() {
                       </span>
                     </a>
                   </td>
-                  <td className="py-3.5 text-ink-muted">{r.sources.join(", ") || "–"}</td>
-                  <td className="whitespace-nowrap py-3.5 text-ink-muted">{DATE.format(new Date(r.firstSeen))}</td>
-                  <td className="py-3.5 text-ink-muted">{r.country ?? "–"}</td>
-                  <td className="py-3.5">
+                  <td className={`${rowPad} text-ink-muted`}>{r.sources.join(", ") || "–"}</td>
+                  <td className={`whitespace-nowrap ${rowPad} text-ink-muted tabular-nums`}>{DATE.format(new Date(r.firstSeen))}</td>
+                  <td className={`${rowPad} text-ink-muted`}>{r.country ?? "–"}</td>
+                  <td className={rowPad}>
                     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium ring-1 ${pill}`}>
                       <span className="h-1.5 w-1.5 rounded-full bg-current" />
                       {label}
                     </span>
                   </td>
-                  <td className="py-3.5 pr-6">
+                  <td className={`${rowPad} pr-6`}>
                     <Score n={r.score} />
                   </td>
                 </tr>

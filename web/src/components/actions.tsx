@@ -110,7 +110,7 @@ export function AddToCase({ indicatorId, values, cve, title }: { indicatorId?: n
             }
             await send("POST", `/api/v1/cases/${id}/items`, body);
             if (pick === "new") {
-              nav(`/cases/${id}`);
+              void nav(`/cases/${id}`);
               return;
             }
             setMsg({ ok: true, text: "Added", id });

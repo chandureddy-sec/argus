@@ -19,8 +19,15 @@ export default function JourneyDrawer({ ind, onClose }: { ind: Indicator; onClos
   const verdict = ind.status === "false_positive" ? "benign" : verdictOf(ind.priority_score);
   const pivots = data?.groups.flatMap((g) => g.items.map((p) => ({ ...p, group: g.name }))).slice(0, 12) ?? [];
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end bg-scrim/60" onClick={onClose} role="dialog" aria-modal="true" aria-label="Threat journey">
-      <aside className="flex h-full w-full max-w-[520px] flex-col overflow-y-auto border-l border-line bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-scrim/60"
+      onClick={onClose}
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Threat journey"
+    >
+      <aside className="flex h-full w-full max-w-[520px] flex-col overflow-y-auto border-l border-line bg-card shadow-2xl" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-line bg-card p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

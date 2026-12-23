@@ -239,7 +239,7 @@ export default function Assistant({ me }: { me?: Me }) {
               {busy === "plain" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} Extract without AI
             </button>
             {analyst && status.data?.enabled && (
-              <button className="btn-primary h-9" disabled={!!busy || !text.trim() || title.trim().length < 2}>
+              <button type="submit" className="btn-primary h-9" disabled={!!busy || !text.trim() || title.trim().length < 2}>
                 {busy === "ai" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Draft with AI
               </button>
             )}

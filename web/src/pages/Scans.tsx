@@ -20,7 +20,7 @@ export default function Scans({ me }: { me?: Me }) {
   const toggle = (ref: string) => setPicked((p) => (p.includes(ref) ? p.filter((x) => x !== ref) : [...p.slice(-1), ref]));
   const compare = () => {
     const [newer, older] = [...pickedRows].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-    nav(`/scans/compare?a=${encodeURIComponent(scanRef(older))}&b=${encodeURIComponent(scanRef(newer))}`);
+    void nav(`/scans/compare?a=${encodeURIComponent(scanRef(older))}&b=${encodeURIComponent(scanRef(newer))}`);
   };
   const targets = new Set((data ?? []).map((r) => r.target)).size;
 

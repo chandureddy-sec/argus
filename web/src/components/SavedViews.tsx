@@ -56,7 +56,7 @@ export function SavedViews({ canSave = true }: { canSave?: boolean }) {
       {canSave && !saved && loc.search && (naming ? (
         <form onSubmit={save} className="inline-flex items-center gap-1.5">
           <input value={name} onChange={(e) => setName(e.target.value)} className="ctl h-7 w-44 text-[12.5px]" placeholder="Name this view" maxLength={100} autoFocus />
-          <button className="btn-primary h-7 px-2.5 text-[12.5px]" disabled={!name.trim() || busy}>
+          <button type="submit" className="btn-primary h-7 px-2.5 text-[12.5px]" disabled={!name.trim() || busy}>
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
           </button>
           <button type="button" className="btn-ghost h-7 px-2 text-[12.5px]" onClick={() => setNaming(false)}>

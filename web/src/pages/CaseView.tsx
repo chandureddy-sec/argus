@@ -160,7 +160,7 @@ export default function CaseView({ me }: { me?: Me }) {
               >
                 <span className="label block">Add indicators (looked up as they are added)</span>
                 <textarea value={values} onChange={(e) => setValues(e.target.value)} rows={3} className="ctl h-auto w-full py-2 font-mono text-[13px]" placeholder="IPs, domains, URLs, hashes" />
-                <button className="btn-ghost h-9" disabled={!values.trim() || !!busy}>
+                <button type="submit" className="btn-ghost h-9" disabled={!values.trim() || !!busy}>
                   {busy === "values" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add values
                 </button>
               </form>
@@ -173,7 +173,7 @@ export default function CaseView({ me }: { me?: Me }) {
               >
                 <span className="label block">Add a note</span>
                 <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="ctl h-auto w-full py-2" placeholder="Timeline, findings, decisions" />
-                <button className="btn-ghost h-9" disabled={!note.trim() || !!busy}>
+                <button type="submit" className="btn-ghost h-9" disabled={!note.trim() || !!busy}>
                   <Plus className="h-4 w-4" /> Add note
                 </button>
               </form>
@@ -209,7 +209,7 @@ export default function CaseView({ me }: { me?: Me }) {
               </label>
             </fieldset>
             {canEdit && (
-              <button className="btn-primary" disabled={busy === "save"}>
+              <button type="submit" className="btn-primary" disabled={busy === "save"}>
                 {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
               </button>
             )}

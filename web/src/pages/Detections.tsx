@@ -118,7 +118,7 @@ function Generate({ canRun }: { canRun: boolean }) {
             </label>
           ))}
         </fieldset>
-        <button className="btn-primary h-9" disabled={busy || !formats.length}>
+        <button type="submit" className="btn-primary h-9" disabled={busy || !formats.length}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Generate
         </button>
         <a className="btn-ghost h-9" href={zip}>

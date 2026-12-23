@@ -310,7 +310,7 @@ function IntegrationForm({ kinds, initial, onClose, onSaved }: { kinds: KindSpec
           <button type="button" className="btn-ghost h-9" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn-primary h-9" disabled={busy}>
+          <button type="submit" className="btn-primary h-9" disabled={busy}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} {initial ? "Save" : "Add"}
           </button>
         </div>

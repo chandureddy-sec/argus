@@ -63,3 +63,4 @@ aed-agent
 coverage.out
 coverage.xml
 .coverage
+.agents/skills/

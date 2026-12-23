@@ -1,6 +1,6 @@
 import { Info, Loader2, Radar, ShieldAlert } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { EngineBanner } from "../components/recon";
 import { Card, CardHead, Segmented } from "../components/ui";
 import { post, type Me } from "../lib/api";
@@ -31,10 +31,19 @@ function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean
 }
 
 export default function NewScan({ me }: { me?: Me }) {
-  usePage("Attack surface", "New scan");
+  usePage("VAPT", "New scan");
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const paramMode = params.get("mode")?.toLowerCase();
+  const initialMode: Mode = paramMode === "active" ? "Active" : paramMode === "both" ? "Both" : "Passive";
   const [target, setTarget] = useState("");
-  const [mode, setMode] = useState<Mode>("Passive");
+  const [mode, setMode] = useState<Mode>(initialMode);
+  useEffect(() => {
+    const m = params.get("mode")?.toLowerCase();
+    if (m === "active") setMode("Active");
+    else if (m === "both") setMode("Both");
+    else if (m === "passive") setMode("Passive");
+  }, [params]);
   const [authorized, setAuthorized] = useState(false);
   const [ports, setPorts] = useState(false);
   const [nmap, setNmap] = useState(false);
@@ -67,7 +76,7 @@ export default function NewScan({ me }: { me?: Me }) {
         nmap_ports: nmapPorts.trim(),
         archive_raw: archive,
       });
-      nav(`/scans/job/${res.job_id}`);
+      void nav(`/scans/job/${res.job_id}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

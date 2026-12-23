@@ -263,7 +263,7 @@ export default function Verify({ me }: { me?: Me }) {
           <label className="flex items-center gap-2 text-[13px] text-ink-muted" title="Off: only our intel and saved answers, nothing is sent out">
             <input type="checkbox" className="h-4 w-4 accent-accent" checked={providers} onChange={(e) => setProviders(e.target.checked)} /> Ask providers
           </label>
-          <button className="btn-primary h-11 px-5" disabled={!q.trim() || running}>
+          <button type="submit" className="btn-primary h-11 px-5" disabled={!q.trim() || running}>
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Verify
           </button>
         </form>

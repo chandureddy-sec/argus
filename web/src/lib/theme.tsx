@@ -25,7 +25,7 @@ function system(): Theme {
 export function applyTheme(t: Theme = stored() ?? system()): Theme {
   document.documentElement.dataset.theme = t;
   // the browser's own bars (mobile address bar, PWA title) follow the page
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#ebe6dc" : "#1b1e26");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f4f6fa" : "#0a0e14");
   return t;
 }
 

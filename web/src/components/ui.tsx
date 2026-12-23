@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useTheme } from "../lib/theme";
 
 /** Working product name: one constant, so the final name is a one-line change. */
-export const PRODUCT = { name: "Argus", tagline: "Recon + threat intel" };
+export const PRODUCT = { name: "Argus", tagline: "VAPT · SIEM · Threat Intel" };
 
 /** A colour token as a concrete CSS colour. SVG presentation attributes (chart
  * fills, gradient stops) don't reliably resolve var(), so tokens are read from
@@ -33,7 +33,7 @@ export function Logo({ size = 32 }: { size?: number }) {
       <defs>
         <linearGradient id="lg-mark" x1="8" y1="56" x2="56" y2="8" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor={token("accent")} />
-          <stop offset="1" stopColor={token("olive-gold")} />
+          <stop offset="1" stopColor={token("teal")} />
         </linearGradient>
       </defs>
       <rect x="3" y="3" width="58" height="58" rx="17" fill={token("card-2")} />
@@ -90,7 +90,7 @@ export function CardHead({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <span aria-hidden="true" className="h-[18px] w-1 shrink-0 rounded-full bg-accent" />
-            <h2 className="text-[16px] font-semibold tracking-tight text-ink">{title}</h2>
+            <h2 className="text-[16.5px] font-bold tracking-tight text-ink">{title}</h2>
           </div>
           {sub && <p className="mt-1.5 pl-[14px] label">{sub}</p>}
         </div>

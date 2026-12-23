@@ -271,7 +271,7 @@ export default function ScanView({ me }: { me?: Me }) {
     setSaveError(undefined);
     try {
       const res = await post<{ file: string }>(`recon/jobs/${ref.slice(4)}/save`);
-      nav(`/scans/view/${encodeURIComponent(res.file)}`, { replace: true });
+      void nav(`/scans/view/${encodeURIComponent(res.file)}`, { replace: true });
     } catch (e) {
       setSaveError((e as Error).message);
     } finally {

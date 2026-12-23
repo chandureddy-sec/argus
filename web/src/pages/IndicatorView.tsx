@@ -128,7 +128,7 @@ function Notes({ id, canWrite }: { id: number; canWrite: boolean }) {
         >
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} className="ctl h-auto w-full py-2" placeholder="What you found, where you saw it, what you did…" maxLength={5000} />
           <div className="flex items-center gap-3">
-            <button className="btn-primary" disabled={!body.trim() || busy}>
+            <button type="submit" className="btn-primary" disabled={!body.trim() || busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquare className="h-4 w-4" />} Add note
             </button>
             {error && <span className="text-[12.5px] text-down">{error}</span>}
