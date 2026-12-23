@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 390" width="1200" height="390" role="img" aria-label="Argus system architecture diagram">
+  <defs>
+    <linearGradient id="abg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#080D14"/>
+      <stop offset="100%" stop-color="#0E1723"/>
+    </linearGradient>
+    <clipPath id="aclip">
+      <rect width="1200" height="390" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#aclip)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif">
+    <rect width="1200" height="390" fill="url(#abg)"/>
+
+    <!-- Top Entry Bar -->
+    <rect x="44" y="26" width="320" height="58" rx="14" fill="#111C2A" stroke="#22D3EE" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="64" y="51" font-size="14" font-weight="700" fill="#E0F2FE">Analyst Browser</text>
+    <text x="64" y="70" font-size="12" fill="#94A3B8">React 18 · Session + 2FA TOTP · :8000/app</text>
+
+    <rect x="394" y="26" width="320" height="58" rx="14" fill="#111C2A" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="414" y="51" font-size="14" font-weight="700" fill="#FEF3C7">Firewalls · SIEM · Scripts</text>
+    <text x="414" y="70" font-size="12" fill="#94A3B8">/api/v1 · /feeds · /taxii2 · RBAC</text>
+
+    <path d="M 204 84 L 204 116" stroke="#22D3EE" stroke-width="2" stroke-dasharray="4 3"/>
+    <path d="M 554 84 L 554 116" stroke="#FBBF24" stroke-width="2" stroke-dasharray="4 3"/>
+
+    <!-- Core Stack Box -->
+    <rect x="32" y="116" width="760" height="200" rx="18" fill="#0C141F" stroke="#10B981" stroke-opacity="0.5" stroke-width="1.6"/>
+    <text x="54" y="142" font-size="13" font-weight="700" fill="#34D399">Core Stack  ·  threatlens/docker-compose.yml (internal, read-only, non-root)</text>
+
+    <!-- Core service cards -->
+    <rect x="54" y="158" width="222" height="68" rx="12" fill="#13212E" stroke="#10B981" stroke-opacity="0.45"/>
+    <text x="70" y="182" font-size="14" font-weight="700" fill="#F8FAFC">API · FastAPI</text>
+    <text x="70" y="200" font-size="11.5" fill="#94A3B8">Python 3.12 · Web UI · SAST</text>
+    <text x="70" y="215" font-size="11.5" fill="#67E8F9">Semgrep · Trivy · /workspace:ro</text>
+
+    <rect x="298" y="158" width="222" height="68" rx="12" fill="#13212E" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <text x="314" y="182" font-size="14" font-weight="700" fill="#F8FAFC">Worker · arq</text>
+    <text x="314" y="200" font-size="11.5" fill="#94A3B8">Feed pulls · 0–100 scoring</text>
+    <text x="314" y="215" font-size="11.5" fill="#94A3B8">Retention TTL · Alert routing</text>
+
+    <rect x="542" y="158" width="226" height="68" rx="12" fill="#13212E" stroke="#06B6D4" stroke-opacity="0.45"/>
+    <text x="558" y="182" font-size="14" font-weight="700" fill="#F8FAFC">ReconX · Go 1.26</text>
+    <text x="558" y="200" font-size="11.5" fill="#94A3B8">Passive &amp; active recon engine</text>
+    <text x="558" y="215" font-size="11.5" fill="#34D399">netguard SSRF guard</text>
+
+    <rect x="54" y="242" width="222" height="54" rx="12" fill="#121B28" stroke="#60A5FA" stroke-opacity="0.45"/>
+    <text x="70" y="266" font-size="13.5" font-weight="700" fill="#DBEAFE">PostgreSQL 16</text>
+    <text x="70" y="284" font-size="11.5" fill="#94A3B8">Indicators · OCSF · Cases · Audit</text>
+
+    <rect x="298" y="242" width="222" height="54" rx="12" fill="#121B28" stroke="#FB7185" stroke-opacity="0.45"/>
+    <text x="314" y="266" font-size="13.5" font-weight="700" fill="#FFE4E6">Redis 7 (auth)</text>
+    <text x="314" y="284" font-size="11.5" fill="#94A3B8">Job queue · Rate limits · Health</text>
+
+    <rect x="542" y="242" width="226" height="54" rx="12" fill="#121B28" stroke="#FBBF24" stroke-opacity="0.45"/>
+    <text x="558" y="266" font-size="13.5" font-weight="700" fill="#FEF3C7">trivycache volume</text>
+    <text x="558" y="284" font-size="11.5" fill="#94A3B8">Persistent vuln DB (off RAM)</text>
+
+    <!-- Optional Overlays Box -->
+    <rect x="822" y="116" width="346" height="200" rx="18" fill="#0F1422" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="844" y="142" font-size="13" font-weight="700" fill="#C4B5FD">Optional Overlays (own RAM cap)</text>
+
+    <rect x="844" y="158" width="302" height="58" rx="12" fill="#161C2E" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <text x="860" y="183" font-size="14" font-weight="700" fill="#F8FAFC">SonarQube Community</text>
+    <text x="860" y="201" font-size="11.5" fill="#94A3B8">Code quality, bugs &amp; hotspots · :9000</text>
+
+    <rect x="844" y="228" width="302" height="68" rx="12" fill="#1A1730" stroke="#A78BFA" stroke-opacity="0.5"/>
+    <text x="860" y="253" font-size="14" font-weight="700" fill="#F8FAFC">MISP v3.0 Stack</text>
+    <text x="860" y="271" font-size="11.5" fill="#C4B5FD">misp-nginx :8080 · misp-core (PHP-FPM)</text>
+    <text x="860" y="286" font-size="11.5" fill="#94A3B8">MariaDB 10.11 · Valkey 8 (auth)</text>
+
+    <!-- Connectors to overlays -->
+    <path d="M 792 186 L 822 186" stroke="#22D3EE" stroke-width="2"/>
+    <path d="M 792 262 L 822 262" stroke="#A78BFA" stroke-width="2"/>
+
+    <!-- Bottom External Egress Strip -->
+    <rect x="32" y="336" width="1136" height="36" rx="12" fill="#121A24" stroke="#1E2D3D"/>
+    <circle cx="56" cy="354" r="5" fill="#10B981"/>
+    <text x="70" y="358.5" font-size="12.5" fill="#CBD5E1">Outbound HTTPS via SSRF-guarded SafeHttp:</text>
+    <text x="358" y="358.5" font-size="12.5" font-weight="600" fill="#67E8F9">CISA KEV · NVD · OSV · ATT&amp;CK</text>
+    <text x="588" y="358.5" font-size="12.5" fill="#475569">·</text>
+    <text x="604" y="358.5" font-size="12.5" font-weight="600" fill="#A7F3D0">AbuseIPDB · GreyNoise · VT</text>
+    <text x="802" y="358.5" font-size="12.5" fill="#475569">·</text>
+    <text x="818" y="358.5" font-size="12.5" font-weight="600" fill="#DDD6FE">CIRCL OSINT &amp; MISP Feeds</text>
+  </g>
+  <rect x="0.75" y="0.75" width="1198.5" height="388.5" rx="19.5" fill="none" stroke="#1E2D3D" stroke-width="1.5"/>
+</svg>
