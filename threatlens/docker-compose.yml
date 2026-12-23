@@ -71,7 +71,18 @@ services:
 
   api:
     <<: *app
-    mem_limit: 512m
+    mem_limit: 1024m
+    environment:
+      TL_DATABASE_URL: postgresql+asyncpg://threatlens:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/threatlens
+      TL_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      TL_RECONX_URL: http://reconx:8787
+      TL_RECONX_API_TOKEN: ${RECONX_API_TOKEN:?set RECONX_API_TOKEN in .env}
+      TL_SONAR_URL: ${TL_SONAR_URL:-}
+      TL_SONAR_TOKEN: ${TL_SONAR_TOKEN:-}
+      TL_SONAR_PROJECT_KEY: ${TL_SONAR_PROJECT_KEY:-chandureddy-sec_argus}
+      WEB_CONCURRENCY: ${TL_API_WORKERS:-2}
+      TRIVY_CACHE_DIR: /var/cache/trivy
+    volumes: [trivycache:/var/cache/trivy]  # keeps Trivy's ~1.6 GB DB off tmpfs/RAM
     ports: ["127.0.0.1:8000:8000"]
     restart: unless-stopped
     networks: [backend, egress]
@@ -140,4 +151,5 @@ volumes:
   pgdata:
   redisdata:
   rawdata:
+  trivycache: # Trivy vulnerability DB cache (kept off tmpfs)
   recondata:  # ReconX reports, monitors, drift DB and keys

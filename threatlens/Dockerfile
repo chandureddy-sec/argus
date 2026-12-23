@@ -18,18 +18,28 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY --from=webapp-src . .
 RUN npm run build
 
+# ── trivy: static binary for in-app unified SAST/SCA/secret scans ─────────────
+FROM aquasec/trivy:0.77.0 AS trivy-bin
+
 # ── runtime: slim image, non-root, no build tools ─────────────────────────────
 FROM python:3.12-slim-bookworm AS runtime
-RUN groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
+COPY --from=trivy-bin /usr/local/bin/trivy /usr/local/bin/trivy
 WORKDIR /app
 COPY --from=build --chown=app:app /app/.venv /app/.venv
+# Isolated venv for semgrep so its pins never conflict with threatlens.
+RUN python -m venv /opt/semgrep-venv \
+ && /opt/semgrep-venv/bin/pip install --no-cache-dir semgrep
 COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app config ./config
 # Argus static files, served at /app (Settings.web_dist defaults to ./webapp).
 COPY --from=webapp --chown=app:app /web/dist ./webapp
-# Raw feed archive; a named volume mounted here inherits the app ownership.
-RUN mkdir -p /app/data && chown app:app /app/data
+# Raw feed archive + persistent Trivy DB cache (kept off tmpfs to save RAM).
+RUN mkdir -p /app/data /var/cache/trivy/tmp && chown -R app:app /app/data /var/cache/trivy
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER app
 EXPOSE 8000
