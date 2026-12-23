@@ -1,180 +1,170 @@
-# Argus
+<div align="center">
 
-**Self-hosted attack-surface recon and threat intelligence in one place.**
+<a href="#start-in-2-minutes">
+  <img src="docs/assets/argus-hero.svg" alt="Argus — Self-hosted VAPT, SAST, Threat Intel and SIEM platform" width="100%" />
+</a>
 
-Argus answers two questions a security team asks every day:
+<br />
 
-1. **What do we expose on the internet?** It maps your domains, hosts, IPs,
-   open services and software from public sources (and, only when you are
-   authorised, active checks).
-2. **Is this indicator bad, and what should we do about it?** It collects
-   open threat-intelligence feeds, scores every IP, domain, URL, hash and CVE
-   0–100 with the reasons shown, lets you verify a value against a dozen
-   providers, and turns the verdict into an action: a case, a block on your
-   firewalls, or "not malicious".
+<p>
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.26" />
+  <img src="https://img.shields.io/badge/React-18-0EA5E9?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/MISP-3.0-8B5CF6?style=for-the-badge" alt="MISP 3.0" />
+  <img src="https://img.shields.io/badge/Docker-Ready-10B981?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Ready" />
+</p>
 
-It runs on your own machine or server with Docker, behind one sign-in, in a
-light or dark theme.
+<p>
+  <a href="#how-argus-works"><strong>Workflow</strong></a> &nbsp;·&nbsp;
+  <a href="#what-you-get"><strong>Features</strong></a> &nbsp;·&nbsp;
+  <a href="#architecture"><strong>Architecture</strong></a> &nbsp;·&nbsp;
+  <a href="#start-in-2-minutes"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
+  <a href="#security-by-default"><strong>Security</strong></a> &nbsp;·&nbsp;
+  <a href="#documentation"><strong>Docs</strong></a>
+</p>
 
----
-
-## What's inside
-
-| Area | Pages | What you get |
-|---|---|---|
-| **Home** | Reports, Threat landscape, Assets | Live KPIs and charts you can click through to the data; what's active this week (malware, actors, exploited CVEs); a zoomable threat map of located indicator IPs; an activity calendar; every host and IP your scans found |
-| **Attack surface** | New scan, Scans, Compare, Monitors | Passive scans (DNS, certificate logs, RDAP/WHOIS, archives, Shodan InternetDB…), optional authorised active scans (nmap), scan diffs, scheduled monitors with alerts |
-| **Threat intel** | Verify, Bulk check, Indicators, Vulnerabilities, ATT&CK, Detections, Lookalike domains, Report assistant, Products | One value or a whole file checked against your own intel and providers (AbuseIPDB, GreyNoise, VirusTotal, urlscan, RDAP, RIPEstat…), scored indicators from feeds (each with its score breakdown, threat journey from feed to action, pivots to malware and ATT&CK techniques, timeline and stored enrichment), saved views, CVEs with CISA KEV + EPSS patch priority, the MITRE ATT&CK matrix with Navigator layers; detections generated from your intel (Sigma → Splunk/KQL/Elastic, Suricata, YARA, Wazuh), a hunt library, coverage gaps against your own Sigma rules, and retro-hunt packs; domains imitating yours from certificate logs and your feeds (passive); a report assistant whose AI drafts (off by default) are checked item by item against the report and need an analyst's approval; and a daily brief, weekly CTI report, vulnerability priority list and executive one-pager as HTML/PDF, every item cited and the whole reproducible. Internal IPs are answered from your own data only |
-| **Response** | Cases, Blocklist, Alerts | Investigations with evidence snapshots and Markdown/PDF reports; a blocklist that starts in monitor mode, needs a second admin to enforce, expires, never blocks your own assets, and is published to firewalls as a plain/CSV/JSON/STIX feed; alert rules to Slack, Teams, Telegram, email or a webhook (sent once, within TLP, rate-limited) |
-| **Platform** | Feed catalog, Integrations, Settings, Audit log, Search | Switch feeds on/off and add your own; users and roles, two-factor sign-in (TOTP), TLP clearances, blocking policy, API keys; sharing out by TAXII 2.1, STIX, EDL/CSV/Wazuh exports, Splunk, Elastic, Sentinel and MISP (licence- and TLP-aware, see threatlens/docs/INTEGRATIONS.md); every security-relevant action is audited |
-
-**Feeds out of the box:** URLhaus, ThreatFox, Feodo Tracker, OpenPhish, Spamhaus DROP, Tor exit nodes, AlienVault OTX, CISA KEV, NVD, EPSS, OSV,
-MITRE ATT&CK. Lookup providers: AbuseIPDB, GreyNoise, VirusTotal, MalwareBazaar,
-urlscan, RDAP, RIPEstat, crt.sh, DNS. Feeds and providers that need a (free) API key simply report
-"skipped" until you add one.
+</div>
 
 ---
 
-## How it fits together
+## How Argus works
 
-```mermaid
-flowchart LR
-    browser["Browser<br/>Argus web UI"] -->|"/app (session + 2FA)"| api
-    tools["Firewalls, SIEM, scripts"] -->|"/api/v1 (API key)<br/>/feeds/... (token)"| api
-
-    subgraph stack["Docker Compose stack (threatlens/docker-compose.yml)"]
-        api["API — FastAPI<br/>serves the UI, REST API,<br/>verify / bulk streams"]
-        worker["Worker<br/>feed collection, knowledge base,<br/>daily scoring, scan import"]
-        reconx["ReconX engine — Go<br/>recon scans, monitors<br/>(internal network only)"]
-        db[("PostgreSQL")]
-        redis[("Redis<br/>queues, rate limits")]
-        api --> db
-        api --> redis
-        api -->|"scans"| reconx
-        worker --> db
-        worker --> redis
-        worker -->|"import reports"| reconx
-    end
-
-    worker -->|"HTTPS, SSRF-guarded"| feeds["Threat feeds<br/>NVD, KEV, ATT&CK…"]
-    api -->|"lookups, by TLP"| providers["Providers<br/>AbuseIPDB, GreyNoise…"]
-```
-
-| Component | Language | Folder |
-|---|---|---|
-| **Argus web UI** | React 18, TypeScript, Tailwind, Recharts | [`web/`](web/README.md) |
-| **ThreatLens** — API, worker, scoring, CLI | Python 3.12, FastAPI, SQLAlchemy, arq | [`threatlens/`](threatlens/README.md) |
-| **ReconX** — recon engine and standalone CLI | Go | [`cmd/`, `internal/`, `pkg/`](docs/RECONX.md) |
+<img src="docs/assets/argus-workflow.svg" alt="Argus 5-step workflow: Discover, Scan code, Enrich and share, Detect, Respond" width="100%" />
 
 ---
 
-## Quick start
+## What you get
 
-**You need:** Docker Desktop (Windows/macOS) or Docker Engine (Linux), and Git.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🟢 Attack surface (VAPT)</h3>
+      Map domains, IPs, services, and lookalike domains passively using OSINT, track drift with monitors, and run authorised active scans when approved.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔵 Unified SAST studio</h3>
+      Run <b>Semgrep</b>, <b>Trivy</b>, and <b>SonarQube</b> together on a <code>.zip</code>, HTTPS Git repo, or Argus itself. Duplicates merge automatically into one clean report.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🟣 Threat intel &amp; MISP v3.0</h3>
+      Ingest 20+ feeds (CISA KEV, NVD, OSV, ATT&amp;CK, abuse.ch, OTX), score IOCs <b>0–100</b> with clear reasons, and browse/pull/push directly with <b>MISP</b> and <b>TAXII 2.1</b>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🟡 SIEM &amp; detections</h3>
+      Normalize logs to <b>OCSF</b> with Syslog and DLQ support, run sliding-window alert correlation, and generate Sigma, Suricata, YARA, and Wazuh rules.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔴 Response &amp; blocklists</h3>
+      Build evidence-backed cases (HTML, PDF, Markdown), route TLP-aware alerts to Slack/Teams/Telegram/email, and publish dual-admin firewall blocklists.
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ One calm workspace</h3>
+      Fast dark &amp; light Obsidian Slate &amp; Emerald UI, global search, threat map, 2FA (TOTP), role-based access, and zero mandatory SaaS lock-in.
+    </td>
+  </tr>
+</table>
 
-### Windows
+---
+
+## Architecture
+
+<img src="docs/assets/argus-architecture.svg" alt="Argus system architecture: core Docker stack and optional SonarQube and MISP overlays" width="100%" />
+
+---
+
+## Start in 2 minutes
+
+> Runs locally on **`127.0.0.1` only**. Put a TLS reverse proxy in front before exposing Argus to a network.
+
+<details open>
+<summary><strong>🪟 Windows (PowerShell)</strong></summary>
 
 ```powershell
 git clone https://github.com/chandureddy-sec/argus.git
 cd argus\threatlens
-.\tl up                          # starts Docker if needed, creates .env with random secrets, builds and starts everything
-.\tl user "your name" admin      # creates your sign-in (asks for a password)
+.\tl up                       # creates .env, builds and starts Argus
+.\tl user "your name" admin   # creates your admin login
 ```
 
-Open **http://127.0.0.1:8000/app/** and sign in. Then go to
-**Settings → Two-Factor & SSO → Set up 2FA**.
+Open **`http://127.0.0.1:8000/app/`** and turn on 2FA under **Settings → Two-Factor & SSO**.
 
-Other launcher commands: `.\tl status`, `.\tl logs`, `.\tl down` (keeps data),
-`.\tl up --build` (after code changes), and any `threatlens` CLI command, e.g.
-`.\tl sources` or `.\tl users list`.
+</details>
 
-### Linux / macOS
+<details>
+<summary><strong>🐧 Linux / macOS</strong></summary>
 
 ```bash
 git clone https://github.com/chandureddy-sec/argus.git
 cd argus/threatlens
 cp .env.example .env
-# edit .env: set POSTGRES_PASSWORD, and add TL_SECRET_KEY=<a long random string>
+# Set POSTGRES_PASSWORD, REDIS_PASSWORD, RECONX_API_TOKEN, and TL_SECRET_KEY
 docker compose up -d --build --wait
 docker compose exec api threatlens users create "your name" --role admin
 ```
 
-The first feed pulls take a few minutes; the Reports page fills in as they land.
-The API listens on `127.0.0.1` only. Put a TLS reverse proxy in front of it
-before exposing it to a network.
+</details>
+
+<details>
+<summary><strong>➕ Optional: SonarQube &amp; self-hosted MISP v3.0</strong></summary>
+
+Both run as separate Compose overlays so they only use RAM when you want them.
+
+```bash
+# SonarQube (in-app SAST code quality)
+docker compose -f threatlens/docker-compose.sonar.yml up -d
+
+# Self-hosted MISP v3.0 (requires MISP_* values in threatlens/.env)
+docker compose -f threatlens/docker-compose.misp.yml --env-file threatlens/.env up -d --wait
+```
+
+Point `TL_SONAR_*` and `TL_MISP_*` in `threatlens/.env` at the running services, then recreate `api`:
+
+```bash
+docker compose -f threatlens/docker-compose.yml up -d --no-deps --force-recreate api
+```
+
+</details>
 
 ---
 
-## Configuration
+## Security by default
 
-| What | Where | Notes |
-|---|---|---|
-| Secrets and provider keys | `threatlens/.env` (never committed) | Template: [`.env.example`](threatlens/.env.example). `TL_SECRET_KEY` signs sessions and encrypts stored feed keys. Optional free keys: abuse.ch, OTX, NVD, AbuseIPDB, GreyNoise, VirusTotal, urlscan. Optional paid: a Claude API key for the report assistant (`TL_AI_ENABLED`) |
-| Your organisation | [`threatlens/config/org_profile.yaml`](threatlens/config/org_profile.yaml) | Ships **blank**. Add your domains, IP ranges, brands and tech stack so Argus can flag brand impersonation and "CVE in your stack". Assets found by your scans always count as yours |
-| Intelligence requirements | [`threatlens/config/pirs.yaml`](threatlens/config/pirs.yaml) | The questions leadership wants answered; shown on the Threat landscape |
-| Scoring | [`threatlens/config/scoring.yaml`](threatlens/config/scoring.yaml) | Weights behind every 0–100 score and P1–P4 patch priority |
-
-Apply config changes with `.\tl up --build` (or `docker compose up -d --build api worker`).
-
----
-
-## Security model, in short
-
-* **Passive first.** Scans use public sources only. Active scanning needs the
-  admin role *and* an explicit "I am authorised" confirmation, recorded with
-  your name in the audit log.
-* **Accounts.** Roles (viewer / analyst / admin), two-factor sign-in with
-  one-time codes, sessions bound to the password. A lost authenticator is reset
-  with `threatlens users reset-2fa NAME`.
-* **TLP everywhere.** Every indicator, case and lookup carries a Traffic Light
-  Protocol marking; users only see what their clearance allows, and stricter
-  markings are never sent to public providers.
-* **Blocking safely.** Monitor first, a second admin to enforce, automatic
-  expiry, and a never-block list (your assets, private ranges, public DNS
-  resolvers) checked on every block and every export.
-* **Hardened fetching.** Every outbound request goes through one client that
-  refuses private addresses (SSRF), caps response sizes and retries politely.
-* **Internal addresses stay internal.** Private IPs are never sent to
-  providers; Verify answers them from your own data.
-
-Details: [threat model](threatlens/docs/THREAT_MODEL.md) and the
-[architecture decision records](threatlens/docs/adr/).
+- **No SSRF** — Both Python (`SafeHttp`) and Go (`netguard`) block private, loopback, link-local, and cloud-metadata IPs.
+- **TLP 2.0 everywhere** — Readers see only what their clearance allows; `TLP:RED` never leaves Argus.
+- **Safe SAST staging** — ZIP uploads block Zip Slip and bombs; Git clones allow `https://` public IPs only; Semgrep runs `--metrics=off`.
+- **Hardened runtime** — Non-root users, `read_only: true` containers, dropped capabilities, fail-closed secrets, dual-admin blocklists, and append-only audit logs.
 
 ---
 
 ## Development
 
 ```bash
-# Python (ThreatLens): tests, lint, types
-cd threatlens
-uv sync
-uv run pytest -q
-uv run ruff check src tests && uv run ruff format --check src tests && uv run mypy
-
-# Go (ReconX)
-go test ./...
-
-# Web UI
-cd web
-npm install
-npm run build        # or: npm run dev
+# Python API & worker          # Go ReconX engine          # React UI
+cd threatlens                  go test ./...               cd web
+uv run pytest -q                                           npm ci
+uv run ruff check src tests                                npm run typecheck
+uv run mypy                                                npm run build
 ```
 
-Tests run against a synthetic "Example Corp" profile in
-`threatlens/tests/fixtures/`, never against your real `config/`.
+Run `gitleaks protect --staged --no-banner --redact` before committing.
 
 ---
 
 ## Documentation
 
-* [ReconX — the recon engine and standalone CLI](docs/RECONX.md)
-* [ThreatLens — API, CLI and API examples](threatlens/README.md)
-* [Web UI notes](web/README.md)
-* [Data sources](threatlens/docs/SOURCES.md) · [Data model](threatlens/docs/DATA_MODEL.md) · [Threat model](threatlens/docs/THREAT_MODEL.md)
-* [Architecture decisions (ADRs)](threatlens/docs/adr/) · [Progress log](threatlens/docs/PROGRESS.md)
+| Area | Links |
+|---|---|
+| **Architecture** | [Overview](https://github.com/chandureddy-sec/argus/blob/style/ui-premium/docs/README.md) · [SPEC](https://github.com/chandureddy-sec/argus/blob/style/ui-premium/docs/architecture/SPEC.md) · [CONSTRAINTS](https://github.com/chandureddy-sec/argus/blob/style/ui-premium/docs/architecture/CONSTRAINTS.md) · [DESIGN](https://github.com/chandureddy-sec/argus/blob/style/ui-premium/docs/architecture/DESIGN.md) |
+| **Components** | [ReconX (Go)](docs/RECONX.md) · [ThreatLens (Python)](threatlens/README.md) · [Web UI (React)](web/README.md) |
+| **Security & Data** | [Threat Model](threatlens/docs/THREAT_MODEL.md) · [Data Sources](threatlens/docs/SOURCES.md) · [Integrations](threatlens/docs/INTEGRATIONS.md) · [ADRs](threatlens/docs/adr/) |
 
----
+<br />
 
-## Status
-
-Private project, actively developed. All rights reserved by the author.
+<div align="center">
+  <img src="https://img.shields.io/badge/Argus-Private%20%26%20Actively%20Developed-111827?style=flat-square" alt="Status" />
+</div>
