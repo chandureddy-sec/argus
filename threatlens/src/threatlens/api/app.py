@@ -24,6 +24,7 @@ from threatlens.api.detect import router as detect_router
 from threatlens.api.enrich import router as enrich_router
 from threatlens.api.ingest import router as ingest_router
 from threatlens.api.kb import router as kb_router
+from threatlens.api.misp import router as misp_router
 from threatlens.api.produce import router as produce_router
 from threatlens.api.sast import router as sast_router
 from threatlens.api.share import router as share_router
@@ -172,6 +173,7 @@ def create_app(
     app.include_router(ingest_router)  # OCSF telemetry ingest & DLQ (Phase 1.2-1.3)
     app.include_router(siem_app_router)  # in-app SIEM Events, DLQ & Correlation
     app.include_router(sast_router)  # unified SAST scan (Semgrep + Trivy + SonarQube)
+    app.include_router(misp_router)  # in-app MISP Threat Intelligence hub
     app.include_router(sonar_router)  # in-app SonarQube / Code Quality proxy
     app.include_router(produce_router)  # products, lookalikes, AI assistant (ADR 0021, 0022)
     app.include_router(webapp_api)  # before the app's catch-all route

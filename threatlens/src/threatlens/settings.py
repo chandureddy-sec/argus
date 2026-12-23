@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     sonar_token: SecretStr | None = None
     sonar_project_key: str | None = None
 
+    # Optional MISP Threat Intelligence hub surfaced inside Argus (/app/misp).
+    misp_url: str | None = None
+    misp_api_key: SecretStr | None = None
+    misp_allow_internal: bool = False
+
     # Third-party keys (free tiers). A connector whose key is missing is
     # recorded as "skipped", never as an error.
     abusech_auth_key: SecretStr | None = None  # ThreatFox (required), URLhaus (optional)

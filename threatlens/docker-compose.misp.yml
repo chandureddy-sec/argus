@@ -1,0 +1,88 @@
+# Optional self-hosted MISP stack (kept separate from docker-compose.yml so it
+# never consumes ~1.5-2 GB RAM unless explicitly started).
+#
+# Usage (requires MISP_DB_PASSWORD, MISP_ADMIN_EMAIL, MISP_ADMIN_PASSPHRASE,
+# and MISP_ADMIN_KEY in threatlens/.env — no default secrets are provided):
+#   docker compose -f threatlens/docker-compose.misp.yml up -d
+#   Then set in threatlens/.env:
+#     TL_MISP_URL=http://misp-core
+#     TL_MISP_API_KEY=<same value as MISP_ADMIN_KEY or a scoped automation key>
+#     TL_MISP_ALLOW_INTERNAL=true
+#
+# Or skip this overlay and point TL_MISP_URL + TL_MISP_API_KEY at any existing
+# external or LAN MISP instance (e.g., https://misp.your-org.tld).
+
+services:
+  misp-db:
+    image: mariadb:10.11
+    container_name: argus-misp-db
+    mem_limit: 512m
+    environment:
+      MYSQL_DATABASE: misp
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: ${MISP_DB_PASSWORD:?set MISP_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MISP_DB_ROOT_PASSWORD:?set MISP_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - misp_db_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  misp-redis:
+    image: valkey/valkey:8-alpine
+    container_name: argus-misp-redis
+    mem_limit: 128m
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  misp-core:
+    image: ghcr.io/misp/misp-docker/misp-core:latest
+    container_name: argus-misp-core
+    mem_limit: 1280m
+    ports:
+      - "127.0.0.1:8443:443"
+    environment:
+      MYSQL_HOST: misp-db
+      MYSQL_PORT: "3306"
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: ${MISP_DB_PASSWORD:?set MISP_DB_PASSWORD in .env}
+      MYSQL_DATABASE: misp
+      REDIS_HOST: misp-redis
+      REDIS_PORT: "6379"
+      ADMIN_EMAIL: ${MISP_ADMIN_EMAIL:?set MISP_ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${MISP_ADMIN_PASSPHRASE:?set MISP_ADMIN_PASSPHRASE in .env}
+      ADMIN_KEY: ${MISP_ADMIN_KEY:?set MISP_ADMIN_KEY in .env}
+      BASE_URL: ${MISP_BASE_URL:-https://127.0.0.1:8443}
+      DISABLE_IPV6: "true"
+    volumes:
+      - misp_core_data:/var/www/MISP/app/files
+      - misp_core_config:/var/www/MISP/app/Config
+    networks:
+      - backend
+    depends_on:
+      misp-db:
+        condition: service_healthy
+      misp-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  backend:
+    external: true
+    name: threatlens_backend
+
+volumes:
+  misp_db_data:
+  misp_core_data:
+  misp_core_config:

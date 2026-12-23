@@ -39,6 +39,7 @@ const Settings = lazy(() => import("./pages/Settings"));
 const Verify = lazy(() => import("./pages/Verify"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CodeQuality = lazy(() => import("./pages/CodeQuality"));
+const Misp = lazy(() => import("./pages/Misp"));
 const Lookalikes = lazy(() => import("./pages/Lookalikes"));
 const Products = lazy(() => import("./pages/Products"));
 
@@ -124,6 +125,7 @@ function Shell() {
                 <Route path="/vulnerabilities" element={<Vulnerabilities />} />
                 <Route path="/vulnerabilities/:cve" element={<VulnView me={me} />} />
                 <Route path="/attack" element={<Attack />} />
+                <Route path="/misp" element={<Misp me={me} />} />
                 <Route path="/detections" element={<Detections me={me} />} />
                 <Route path="/events" element={<Events me={me} />} />
                 <Route path="/products" element={<Products me={me} />} />

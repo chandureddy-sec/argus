@@ -80,6 +80,9 @@ services:
       TL_SONAR_URL: ${TL_SONAR_URL:-}
       TL_SONAR_TOKEN: ${TL_SONAR_TOKEN:-}
       TL_SONAR_PROJECT_KEY: ${TL_SONAR_PROJECT_KEY:-chandureddy-sec_argus}
+      TL_MISP_URL: ${TL_MISP_URL:-}
+      TL_MISP_API_KEY: ${TL_MISP_API_KEY:-}
+      TL_MISP_ALLOW_INTERNAL: ${TL_MISP_ALLOW_INTERNAL:-false}
       WEB_CONCURRENCY: ${TL_API_WORKERS:-2}
       TRIVY_CACHE_DIR: /var/cache/trivy
     volumes: [trivycache:/var/cache/trivy]  # keeps Trivy's ~1.6 GB DB off tmpfs/RAM

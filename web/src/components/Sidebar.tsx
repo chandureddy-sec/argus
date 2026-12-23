@@ -67,6 +67,7 @@ const NAV: Item[] = [
       { label: "Bulk check", to: "/bulk" },
       { label: "Indicators", to: "/indicators" },
       { section: "Intelligence", label: "ATT&CK matrix", to: "/attack" },
+      { label: "MISP sharing", to: "/misp" },
       { label: "Report assistant", to: "/assistant" },
       { label: "Intel products", to: "/products" },
     ],
