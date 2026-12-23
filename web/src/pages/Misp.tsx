@@ -21,6 +21,7 @@ interface MispStatus {
   reachable: boolean;
   url: string | null;
   version: string | null;
+  eventCount?: number | null;
   allowInternal: boolean;
   error: string | null;
 }
@@ -94,7 +95,7 @@ async function postJson<T>(path: string, body?: Record<string, unknown>): Promis
 }
 
 export default function Misp({ me }: { me?: Me }) {
-  usePage("MISP Threat Sharing", "Threat Intel", "MISP sharing");
+  usePage("Threat Intel", "MISP sharing");
   const canEdit = me?.role === "admin" || me?.role === "analyst";
 
   const [tab, setTab] = useState<"events" | "search">("events");
@@ -115,6 +116,7 @@ export default function Misp({ me }: { me?: Me }) {
   const [searchHidden, setSearchHidden] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [lastSearchQ, setLastSearchQ] = useState<string | null>(null);
 
   const [syncMsg, setSyncMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busyPull, setBusyPull] = useState(false);
@@ -175,11 +177,16 @@ export default function Misp({ me }: { me?: Me }) {
   };
 
   const runSearch = async () => {
-    if (searchQ.trim().length < 2) return;
+    const trimmed = searchQ.trim();
+    if (trimmed.length < 2) {
+      setSearchError("Enter at least 2 characters to search.");
+      return;
+    }
     setSearchLoading(true);
     setSearchError(null);
+    setLastSearchQ(trimmed);
     try {
-      const res = await get<{ items: MispAttribute[]; hiddenByTlp: number }>("misp/search", { q: searchQ.trim(), limit: 50 });
+      const res = await get<{ items: MispAttribute[]; hiddenByTlp: number }>("misp/search", { q: trimmed, limit: 50 });
       setSearchRows(res.items);
       setSearchHidden(res.hiddenByTlp);
     } catch (e) {
@@ -304,6 +311,7 @@ export default function Misp({ me }: { me?: Me }) {
               </p>
               <p className="text-[12.5px] text-ink-muted">
                 {status?.url ?? "Set TL_MISP_URL and TL_MISP_API_KEY in threatlens/.env to enable live browsing and one-click sync."}
+                {ready && status?.eventCount != null ? ` · ${status.eventCount}${status.eventCount >= 100 ? "+" : ""} event(s) in MISP` : ""}
                 {status?.error ? ` · ${status.error}` : ""}
               </p>
             </div>
@@ -546,7 +554,13 @@ TL_MISP_ALLOW_INTERNAL=false`}
                     {!searchLoading && searchRows.length === 0 && (
                       <tr>
                         <td colSpan={6} className="py-8 text-center text-ink-muted">
-                          Enter at least 2 characters to search MISP attributes.
+                          {lastSearchQ
+                            ? `No MISP attributes matched "${lastSearchQ}".${
+                                status?.eventCount === 0
+                                  ? " This MISP instance currently has 0 events — push indicators from Argus or enable feeds inside MISP."
+                                  : ""
+                              }`
+                            : "Enter at least 2 characters to search MISP attributes."}
                         </td>
                       </tr>
                     )}

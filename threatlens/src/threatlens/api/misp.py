@@ -170,6 +170,19 @@ async def status(request: Request) -> dict[str, Any]:
     try:
         async with _http_client(request, s) as http:
             res = await http.get(f"{base}/servers/getVersion", headers=_headers(key))
+            ev_count: int | None = None
+            try:
+                ev_res = await http.post_json(
+                    f"{base}/events/restSearch",
+                    {"returnFormat": "json", "metadata": True, "limit": 100, "page": 1},
+                    headers=_headers(key),
+                )
+                ev_doc = json.loads(ev_res.body or b"{}")
+                resp_list = ev_doc.get("response") if isinstance(ev_doc, dict) else None
+                if isinstance(resp_list, list):
+                    ev_count = len(resp_list)
+            except (FetchError, ValueError):
+                ev_count = None
         doc = json.loads(res.body or b"{}")
         ver = str(doc.get("version") or "") or None
         return {
@@ -177,6 +190,7 @@ async def status(request: Request) -> dict[str, Any]:
             "reachable": True,
             "url": base,
             "version": ver,
+            "eventCount": ev_count,
             "allowInternal": bool(s.misp_allow_internal),
             "error": None,
         }
@@ -186,6 +200,7 @@ async def status(request: Request) -> dict[str, Any]:
             "reachable": False,
             "url": base,
             "version": None,
+            "eventCount": None,
             "allowInternal": bool(s.misp_allow_internal),
             "error": _safe_err(e, key),
         }

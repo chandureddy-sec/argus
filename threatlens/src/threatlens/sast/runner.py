@@ -347,6 +347,16 @@ def _run_semgrep(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         "p/typescript",
         "--config",
         "p/secrets",
+        "--exclude",
+        ".venv",
+        "--exclude",
+        "node_modules",
+        "--exclude",
+        ".git",
+        "--exclude",
+        "dist",
+        "--exclude",
+        "build",
         str(target),
     ]
     tmp_root = tempfile.gettempdir()
@@ -433,6 +443,8 @@ def _run_trivy(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         str(cache_dir),
         "--scanners",
         "vuln,misconfig,secret",
+        "--skip-dirs",
+        ".venv,node_modules,.git,dist,build",
         "--format",
         "json",
         "--quiet",
@@ -595,6 +607,13 @@ async def _fetch_sonarqube(
 # ── Unified orchestrator ─────────────────────────────────────────────────────
 
 
+def _workspace_dir() -> Path | None:
+    ws_path = Path(os.environ.get("ARGUS_WORKSPACE_DIR", "/workspace"))
+    if ws_path.is_dir() and any(ws_path.iterdir()):
+        return ws_path
+    return None
+
+
 async def run_unified_scan(
     *,
     source_kind: str,
@@ -618,21 +637,26 @@ async def run_unified_scan(
         target.mkdir()
 
         needs_fs = "semgrep" in selected or "trivy" in selected
+        fs_target: Path | None = None
         if source_kind == "zip":
             if zip_bytes is None:
                 raise SourceError("ZIP file is required when source_kind='zip'")
             files = safe_extract_zip(zip_bytes, target)
             source_label = f"zip ({files} files)"
+            fs_target = target
         elif source_kind == "git":
             if not git_url:
                 raise SourceError("git_url is required when source_kind='git'")
             validated = validate_git_url(git_url)
             await asyncio.to_thread(_clone_repo, validated, target)
             source_label = validated
+            fs_target = target
         elif source_kind == "current":
-            source_label = f"sonarqube:{settings.sonar_project_key or 'unconfigured'}"
-            if needs_fs:
-                # Local filesystem isn't mounted inside the hardened api container; note skipped cleanly.
+            source_label = f"argus:{settings.sonar_project_key or 'workspace'}"
+            ws_path = await asyncio.to_thread(_workspace_dir)
+            if ws_path is not None:
+                fs_target = ws_path
+            elif needs_fs:
                 for sc in ("semgrep", "trivy"):
                     if sc in selected:
                         statuses.append(
@@ -641,18 +665,18 @@ async def run_unified_scan(
                                 "skipped",
                                 0,
                                 0,
-                                detail="upload a ZIP or supply a Git URL to run file-based scans",
+                                detail="workspace source not mounted; upload a ZIP or supply a Git URL",
                             )
                         )
         else:
             raise SourceError("source_kind must be 'zip', 'git', or 'current'")
 
         tasks: list[Any] = []
-        if source_kind in ("zip", "git"):
+        if fs_target is not None:
             if "semgrep" in selected:
-                tasks.append(asyncio.to_thread(_run_semgrep, target))
+                tasks.append(asyncio.to_thread(_run_semgrep, fs_target))
             if "trivy" in selected:
-                tasks.append(asyncio.to_thread(_run_trivy, target))
+                tasks.append(asyncio.to_thread(_run_trivy, fs_target))
         if "sonarqube" in selected:
             tasks.append(_fetch_sonarqube(settings, transport=sonar_transport))
 

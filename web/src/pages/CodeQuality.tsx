@@ -137,7 +137,7 @@ function MetricTile({ label, value, sub, tone }: { label: string; value: string;
 }
 
 export default function CodeQuality() {
-  usePage("SAST & Code quality", "VAPT", "SAST", "Code quality");
+  usePage("VAPT", "SAST", "Code quality");
   const { data, error, loading, reload } = useApi<SonarSummary>("sonar/summary");
 
   const [view, setView] = useState<"scan" | "sonar">("scan");

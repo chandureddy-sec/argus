@@ -85,7 +85,21 @@ services:
       TL_MISP_ALLOW_INTERNAL: ${TL_MISP_ALLOW_INTERNAL:-false}
       WEB_CONCURRENCY: ${TL_API_WORKERS:-2}
       TRIVY_CACHE_DIR: /var/cache/trivy
-    volumes: [trivycache:/var/cache/trivy]  # keeps Trivy's ~1.6 GB DB off tmpfs/RAM
+      ARGUS_WORKSPACE_DIR: /workspace
+    volumes:
+      - trivycache:/var/cache/trivy # keeps Trivy's ~1.6 GB DB off tmpfs/RAM
+      # Read-only source mounts so "Current Argus project" runs live Semgrep + Trivy
+      # without exposing .env, .git, keys, or binaries inside the container.
+      - ../internal:/workspace/internal:ro
+      - ../go.mod:/workspace/go.mod:ro
+      - ../go.sum:/workspace/go.sum:ro
+      - ../deploy:/workspace/deploy:ro
+      - ./src:/workspace/threatlens/src:ro
+      - ./pyproject.toml:/workspace/threatlens/pyproject.toml:ro
+      - ./uv.lock:/workspace/threatlens/uv.lock:ro
+      - ../web/src:/workspace/web/src:ro
+      - ../web/package.json:/workspace/web/package.json:ro
+      - ../web/package-lock.json:/workspace/web/package-lock.json:ro
     ports: ["127.0.0.1:8000:8000"]
     restart: unless-stopped
     networks: [backend, egress]
