@@ -30,7 +30,7 @@ func Probe(ctx context.Context, host string) (*models.HTTPProbeResult, error) {
 func ProbeURL(ctx context.Context, startURL string) (*models.HTTPProbeResult, error) {
 	client := netguard.NewSafeClient(
 		10*time.Second,
-		&tls.Config{InsecureSkipVerify: true},
+		&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}, // recon probe: self-signed targets allowed
 		func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

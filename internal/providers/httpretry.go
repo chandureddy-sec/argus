@@ -2,8 +2,9 @@ package providers
 
 import (
 	"context"
+	"crypto/rand"
 	"io"
-	"math/rand"
+	"math/big"
 	"net/http"
 	"strconv"
 	"time"
@@ -109,8 +110,11 @@ func backoffDelay(cfg RetryConfig, attempt int) time.Duration {
 	if delay <= 0 || delay > cfg.MaxDelay {
 		delay = cfg.MaxDelay
 	}
-	jitter := time.Duration(rand.Int63n(int64(delay/2) + 1))
-	return delay + jitter
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(delay/2)+1))
+	if err != nil {
+		return delay
+	}
+	return delay + time.Duration(n.Int64())
 }
 
 // parseRetryAfter interprets a Retry-After header given as delta-seconds.

@@ -32,6 +32,7 @@ func Inspect(ctx context.Context, host string) (*models.TLSInfo, error) {
 	addr := net.JoinHostPort(host, "443")
 	dialer := &tls.Dialer{
 		NetDialer: &net.Dialer{Timeout: 10 * time.Second},
+		// nosemgrep: go.lang.security.audit.crypto.missing-ssl-minversion.missing-ssl-minversion -- intentionally connects to legacy TLS 1.0/1.1 hosts to report their version
 		Config:    &tls.Config{InsecureSkipVerify: true, ServerName: host},
 	}
 	safeDial := netguard.SafeDialContext(dialer.NetDialer)

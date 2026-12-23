@@ -75,6 +75,7 @@ services:
       - misp_core_config:/var/www/MISP/app/Config
     networks:
       - backend
+      - egress
     depends_on:
       misp-db:
         condition: service_healthy
@@ -103,6 +104,9 @@ networks:
   backend:
     external: true
     name: threatlens_backend
+  egress:
+    external: true
+    name: threatlens_egress
 
 volumes:
   misp_db_data:
