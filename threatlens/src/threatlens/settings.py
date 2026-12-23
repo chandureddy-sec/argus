@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,10 +29,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
 
-    # asyncpg DSN, e.g. postgresql+asyncpg://threatlens:***@db:5432/threatlens
-    database_url: SecretStr = SecretStr(
-        "postgresql+asyncpg://threatlens:threatlens@127.0.0.1:5432/threatlens"
-    )
+    # asyncpg DSN supplied via TL_DATABASE_URL (never embeds a default credential).
+    database_url: SecretStr = SecretStr("")
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")  # IPv4: see .env.example
 
     profile_path: Path = Path("config/org_profile.yaml")
@@ -44,6 +42,12 @@ class Settings(BaseSettings):
 
     # Raw feed documents are stored here, content-addressed and gzipped.
     data_dir: Path = Path("data")
+    # Retention TTLs (days) for Phase 1.1 purge job; audit_log is never auto-purged.
+    retention_raw_days: int = Field(default=90, ge=1, le=3650)
+    retention_runs_days: int = Field(default=90, ge=1, le=3650)
+    retention_enrich_days: int = Field(default=90, ge=1, le=3650)
+    retention_events_days: int = Field(default=30, ge=1, le=3650)
+    retention_dlq_days: int = Field(default=30, ge=1, le=3650)
 
     # The built Argus front end (web/dist), served at /app. The image puts it in
     # /app/webapp; for a native run point it at web/dist.
@@ -51,6 +55,12 @@ class Settings(BaseSettings):
 
     # The ReconX engine (attack-surface scans), on the compose network only (ADR 0014).
     reconx_url: str | None = None
+    reconx_api_token: SecretStr | None = None
+
+    # Optional SonarQube / SonarCloud integration surfaced inside Argus (/app/code-quality).
+    sonar_url: str | None = None
+    sonar_token: SecretStr | None = None
+    sonar_project_key: str | None = None
 
     # Third-party keys (free tiers). A connector whose key is missing is
     # recorded as "skipped", never as an error.
@@ -127,6 +137,18 @@ class Settings(BaseSettings):
     # Reports marked above this are never sent to the model; TLP:RED never is.
     ai_max_tlp: Literal["TLP:CLEAR", "TLP:GREEN", "TLP:AMBER", "TLP:AMBER+STRICT"] = "TLP:GREEN"
     ai_timeout_s: float = Field(default=180.0, gt=0, le=900)
+
+    @model_validator(mode="after")
+    def _validate_prod_security(self) -> Settings:
+        if self.env == Environment.PROD:
+            key = self.secret_key.get_secret_value() if self.secret_key else ""
+            if len(key) < 32:
+                raise ValueError("TL_SECRET_KEY must be set to at least 32 characters when TL_ENV=prod")
+            if self.sso_mock:
+                raise ValueError("TL_SSO_MOCK must be false when TL_ENV=prod")
+            if self.allow_loopback_destinations:
+                raise ValueError("TL_ALLOW_LOOPBACK_DESTINATIONS must be false when TL_ENV=prod")
+        return self
 
 
 @lru_cache

@@ -23,6 +23,7 @@ Run with: ``arq threatlens.worker.WorkerSettings``
 
 from __future__ import annotations
 
+import json
 import time
 from contextlib import AsyncExitStack
 from dataclasses import asdict
@@ -47,6 +48,19 @@ HEARTBEAT_KEY = "threatlens:worker:heartbeat"
 COLLECT_TIMEOUT_S = 15 * 60
 
 
+def json_serializer(data: dict[str, Any]) -> bytes:
+    """Serialize arq jobs as UTF-8 JSON instead of pickle (F-06)."""
+    return json.dumps(data, separators=(",", ":")).encode("utf-8")
+
+
+def json_deserializer(raw: bytes) -> dict[str, Any]:
+    """Deserialize arq jobs from UTF-8 JSON instead of pickle (F-06)."""
+    obj = json.loads(raw.decode("utf-8"))
+    if not isinstance(obj, dict):
+        raise TypeError("arq job payload must be a JSON object")
+    return obj
+
+
 async def heartbeat(ctx: dict[str, Any]) -> None:
     """Record that the worker is alive; the API can surface its age later."""
     await ctx["redis"].set(HEARTBEAT_KEY, str(int(time.time())), ex=600)
@@ -69,6 +83,14 @@ async def enqueue_due(ctx: dict[str, Any]) -> list[str]:
 
 async def refresh_allowlist(ctx: dict[str, Any]) -> dict[str, int | str]:
     return await refresh_allowlists(ctx["collector"])
+
+
+async def purge_retention(ctx: dict[str, Any]) -> dict[str, int]:
+    """Prune expired runs, enrichments, raw documents and orphaned blobs (Phase 1.1)."""
+    from threatlens.retention import purge_expired
+
+    collector = ctx["collector"]
+    return await purge_expired(collector.sm, collector.store, collector.settings)
 
 
 async def enrich_backlog(ctx: dict[str, Any]) -> dict[str, int]:
@@ -172,7 +194,8 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["collector"] = await stack.enter_async_context(open_collector(s))
     http = await stack.enter_async_context(enrichment_http(s))
     ctx["enrich"] = EnrichmentService(ctx["collector"].sm, http, RedisQuotaStore(ctx["redis"]), s)
-    ctx["recon"] = Engine(s.reconx_url) if s.reconx_url else None
+    token = s.reconx_api_token.get_secret_value() if s.reconx_api_token else None
+    ctx["recon"] = Engine(s.reconx_url, api_token=token) if s.reconx_url else None
     if ctx["recon"] is not None:
         stack.push_async_callback(ctx["recon"].aclose)
     ctx["stack"] = stack
@@ -189,12 +212,15 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url.get_secret_value())
+    job_serializer = staticmethod(json_serializer)
+    job_deserializer = staticmethod(json_deserializer)
     functions: ClassVar[list[Any]] = [
         heartbeat,
         # keep_result=0: a finished job must not block the next trigger of the
         # same source (arq refuses a job id while its result is still stored).
         func(collect_source, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(refresh_allowlist, keep_result=0, timeout=COLLECT_TIMEOUT_S),
+        func(purge_retention, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(enrich_backlog, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(daily_scoring, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(import_recon_reports, keep_result=0, timeout=COLLECT_TIMEOUT_S),
@@ -208,6 +234,7 @@ class WorkerSettings:
         cron(heartbeat, minute=set(range(0, 60, 5))),
         cron(enqueue_due, second=10, unique=True),
         cron(refresh_allowlist, hour=3, minute=17, unique=True, timeout=COLLECT_TIMEOUT_S),
+        cron(purge_retention, hour=3, minute=41, unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(enrich_backlog, minute={7, 37}, unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(daily_scoring, hour=2, minute=47, unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(import_recon_reports, minute=set(range(3, 60, 10)), unique=True, timeout=COLLECT_TIMEOUT_S),

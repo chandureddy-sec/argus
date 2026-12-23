@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"reconx/internal/netguard"
 )
 
 func TestProbeURL_ParsesResponse(t *testing.T) {
@@ -18,7 +20,7 @@ func TestProbeURL_ParsesResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(netguard.WithAllowLoopback(context.Background()), 10*time.Second)
 	defer cancel()
 
 	res, err := ProbeURL(ctx, srv.URL)
@@ -54,7 +56,7 @@ func TestProbeURL_FollowsRedirectChain(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(netguard.WithAllowLoopback(context.Background()), 10*time.Second)
 	defer cancel()
 
 	res, err := ProbeURL(ctx, srv.URL)

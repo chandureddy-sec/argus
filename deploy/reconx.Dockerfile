@@ -4,7 +4,7 @@
 # reaches it, on the compose network, after its own sign-in, roles and audit.
 
 # ── build: a static binary (pure-Go SQLite, no cgo) ──────────────────────────
-FROM golang:1.25.0-bookworm AS build
+FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -30,6 +30,6 @@ ENV XDG_CONFIG_HOME=/data/config HOME=/data
 USER recon
 EXPOSE 8787
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8787/api/config"]
+  CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8787/healthz"]
 ENTRYPOINT ["reconx"]
 CMD ["serve", "--host", "0.0.0.0", "--port", "8787", "--no-open"]

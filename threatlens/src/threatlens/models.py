@@ -1120,3 +1120,64 @@ class AiDraft(Base):
         CheckConstraint("status IN ('draft','approved','rejected')", name="status"),
         CheckConstraint(_TLP_CHECK, name="tlp"),
     )
+
+
+# ── SIEM telemetry: OCSF events & parse DLQ (Phase 1.2-1.3) ──────────────────
+
+
+class OcsfEvent(Base):
+    """Normalized SIEM event/finding envelope following OCSF v1.x."""
+
+    __tablename__ = "ocsf_events"
+
+    id: Mapped[int] = mapped_column(BigID, primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), default="default")
+    event_uid: Mapped[str] = mapped_column(String(64), unique=True)
+    class_uid: Mapped[int] = mapped_column(Integer)
+    category_uid: Mapped[int] = mapped_column(Integer)
+    activity_id: Mapped[int] = mapped_column(Integer, default=1)
+    severity_id: Mapped[int] = mapped_column(Integer)
+    event_ts: Mapped[datetime] = _ts()  # source event timestamp (UTC)
+    ingest_ts: Mapped[datetime] = _ts(default=utcnow)  # receipt timestamp (UTC)
+    source: Mapped[str] = mapped_column(String(64))
+    tlp: Mapped[str] = mapped_column(String(20), default="TLP:GREEN")
+    message: Mapped[str] = mapped_column(Text, default="")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    raw_ref: Mapped[str | None] = mapped_column(Text)
+    raw_sha256: Mapped[str] = mapped_column(String(64))
+
+    __table_args__ = (
+        CheckConstraint("class_uid > 0", name="class_uid_pos"),
+        CheckConstraint("category_uid BETWEEN 1 AND 8", name="category_uid_range"),
+        CheckConstraint("severity_id BETWEEN 0 AND 6", name="severity_id_range"),
+        CheckConstraint(_TLP_CHECK, name="tlp"),
+        Index("ix_ocsf_events_org_event_ts", "org_id", "event_ts", "id"),
+        Index("ix_ocsf_events_class_sev_ts", "class_uid", "severity_id", "event_ts"),
+        Index("ix_ocsf_events_source_ingest", "source", "ingest_ts"),
+        Index("ix_ocsf_events_tlp_event_ts", "tlp", "event_ts"),
+        Index("ix_ocsf_events_raw_sha256", "raw_sha256"),
+    )
+
+
+class IngestDlq(Base):
+    """Dead-letter queue for malformed or rejected telemetry payloads."""
+
+    __tablename__ = "ingest_dlq"
+
+    id: Mapped[int] = mapped_column(BigID, primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(64), default="default")
+    source: Mapped[str] = mapped_column(String(64))
+    received_at: Mapped[datetime] = _ts(default=utcnow)
+    reason: Mapped[str] = mapped_column(String(120))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    raw_payload: Mapped[str] = mapped_column(Text)
+    raw_sha256: Mapped[str] = mapped_column(String(64))
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | replayed | discarded
+
+    __table_args__ = (
+        CheckConstraint("status IN ('open','replayed','discarded')", name="status"),
+        CheckConstraint("retry_count >= 0", name="retry_non_neg"),
+        Index("ix_ingest_dlq_status_received", "status", "received_at"),
+        Index("ix_ingest_dlq_source_received", "source", "received_at"),
+    )

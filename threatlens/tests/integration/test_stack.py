@@ -37,16 +37,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _env_from_dotenv() -> None:
-    """With the compose stack up, point at its published ports using the
-    password from .env, so `make test-integration` needs no extra setup."""
+    """With the compose stack up, point at its published ports using credentials
+    from .env, so `make test-integration` needs no extra setup."""
     if "TL_DATABASE_URL" in os.environ or not (ROOT / ".env").exists():
         return
+    kv: dict[str, str] = {}
     for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
-        if line.startswith("POSTGRES_PASSWORD="):
-            pw = line.split("=", 1)[1].strip()
-            os.environ["TL_DATABASE_URL"] = f"postgresql+asyncpg://threatlens:{pw}@127.0.0.1:5432/threatlens"
-            os.environ.setdefault("TL_REDIS_URL", "redis://127.0.0.1:6379/0")
-            get_settings.cache_clear()
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+    if pw := kv.get("POSTGRES_PASSWORD"):
+        os.environ["TL_DATABASE_URL"] = f"postgresql+asyncpg://threatlens:{pw}@127.0.0.1:5432/threatlens"
+    if rpw := kv.get("REDIS_PASSWORD"):
+        os.environ.setdefault("TL_REDIS_URL", f"redis://:{rpw}@127.0.0.1:6379/0")
+    else:
+        os.environ.setdefault("TL_REDIS_URL", "redis://127.0.0.1:6379/0")
+    get_settings.cache_clear()
 
 
 _env_from_dotenv()
@@ -240,5 +247,60 @@ async def test_enrichment_on_postgres(scratch_db: str, tmp_path: Path) -> None:
         assert rows == 4
         assert Enrichment.__tablename__ == "enrichments"
         await svc.enrich_backlog(10)
+    finally:
+        await e.dispose()
+
+
+async def test_ocsf_ingest_and_retention_on_postgres(scratch_db: str, tmp_path: Path) -> None:
+    """Phase 1.2-1.4 on Postgres: OCSF JSONB, ON CONFLICT dedup, DLQ, and retention purge."""
+    from datetime import UTC, datetime, timedelta
+
+    from threatlens.db import make_sessionmaker
+    from threatlens.models import IngestDlq, OcsfEvent
+    from threatlens.rawstore import RawStore
+    from threatlens.retention import purge_expired
+    from threatlens.settings import Settings
+    from threatlens.siem.ocsf import ingest_batch
+
+    e = make_engine(scratch_db)
+    sm = make_sessionmaker(e)
+    store = RawStore(tmp_path / "data")
+    now = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
+    old = now - timedelta(days=45)
+    try:
+        ev = {
+            "event_uid": "pg-evt-1",
+            "class_uid": 4001,
+            "severity_id": 3,
+            "event_ts": "2026-12-23T11:00:00Z",
+            "tlp": "TLP:AMBER",
+            "payload": {"dst_ip": "198.51.100.7", "bytes": 512},
+        }
+        first = await ingest_batch(
+            sm,
+            [ev, ev, {"class_uid": 4001}],
+            default_source="zeek",
+            clearance="TLP:AMBER",
+            raw_store=store,
+            now=old,
+        )
+        assert (first.accepted, first.duplicates, first.rejected) == (1, 1, 1)
+        async with sm() as s:
+            dst = await s.scalar(
+                text("SELECT payload->>'dst_ip' FROM ocsf_events WHERE event_uid = 'pg-evt-1'")
+            )
+            assert dst == "198.51.100.7"
+            assert (await s.execute(text("SELECT count(*) FROM ingest_dlq"))).scalar_one() == 1
+        assert OcsfEvent.__tablename__ == "ocsf_events"
+        assert IngestDlq.__tablename__ == "ingest_dlq"
+
+        purged = await purge_expired(
+            sm,
+            store,
+            Settings(data_dir=tmp_path / "data", retention_events_days=30, retention_dlq_days=30),
+            now=now,
+        )
+        assert purged["ocsf_events"] == 1
+        assert purged["ingest_dlq"] == 1
     finally:
         await e.dispose()

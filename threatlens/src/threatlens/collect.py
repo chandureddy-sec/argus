@@ -22,8 +22,8 @@ from datetime import UTC, datetime, timedelta
 from secrets import SystemRandom
 from typing import Any
 
-import httpx
 from sqlalchemy import delete, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -50,8 +50,7 @@ from threatlens.models import (
     Source,
 )
 from threatlens.models import Observable as ObservableRow
-from threatlens.net.guard import BlockedAddressError
-from threatlens.net.http import FetchError, SafeHttp
+from threatlens.net.http import SafeHttp
 from threatlens.rawstore import RawStore
 from threatlens.scoring.store import rescore, rescore_vulns
 from threatlens.settings import Settings
@@ -334,7 +333,7 @@ class Collector:
             summary.error = "CancelledError: run cancelled (timeout or shutdown)"
             await self._fail(src.id, summary, now, info.interval, info.min_interval, False, raw_id)
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             # Every failure must route through _fail so next_run_at advances. An
             # exception outside the old narrow tuple (TypeError, KeyError,
             # SQLAlchemyError, RawStoreError, …) used to escape run() without
@@ -580,7 +579,7 @@ class Collector:
             res = await s.execute(
                 update(Sighting).where(Sighting.source_id == source_id).values(last_seen=now)
             )
-        return int(res.rowcount or 0)
+        return int(res.rowcount or 0) if isinstance(res, CursorResult) else 0
 
     async def _finish(
         self,
@@ -714,7 +713,7 @@ class Collector:
             summary.error = "CancelledError: run cancelled (timeout or shutdown)"
             await self._fail(src.id, summary, now, info.interval, info.min_interval, False, None)
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             # As in run(): any failure must advance next_run_at, or a KB source
             # that raises outside the old tuple is re-enqueued ~every minute (F-04).
             summary.status = "failed"

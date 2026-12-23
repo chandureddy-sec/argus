@@ -41,11 +41,13 @@ class FakeEngine:
     def handle(self, req: httpx.Request) -> httpx.Response:
         path, method = req.url.path, req.method
         self.calls.append((method, path))
-        if method == "POST" and req.headers.get("x-reconx-token") != self.token:
-            return httpx.Response(403, text="invalid session token — reload the page")
+        if req.url.path != "/healthz" and req.headers.get("x-reconx-token") != self.token:
+            return httpx.Response(401, text="unauthorized")
         match method, path:
+            case "GET", "/healthz":
+                return httpx.Response(200, json={"status": "ok"})
             case "GET", "/api/config":
-                return httpx.Response(200, json={"token": self.token})
+                return httpx.Response(200, json={"threatlens": True})
             case "POST", "/api/newscan":
                 self.started.append(json.loads(req.content))
                 return httpx.Response(200, json={"job_id": JOB})
@@ -116,7 +118,9 @@ async def rx(seeded: SM) -> AsyncIterator[Recon]:  # noqa: F811
         for name, role in (("ada", "admin"), ("anna", "analyst"), ("vera", "viewer")):
             await create_user(s, name, name + "-password", role)
     fake = FakeEngine()
-    engine = recon.Engine("http://reconx:8787", transport=httpx.MockTransport(fake.handle))
+    engine = recon.Engine(
+        "http://reconx:8787", api_token=fake.token, transport=httpx.MockTransport(fake.handle)
+    )
     settings = Settings(rate_limit_analyst=1000, rate_limit_viewer=1000, rate_limit_admin=1000)
     a = create_app(settings, checks={}, sessionmaker=seeded, limiter=MemoryRateLimiter(), recon=engine)
     async with (
@@ -206,15 +210,15 @@ async def test_saving_a_scan_imports_its_assets(rx: Recon) -> None:
     assert cmp["b"] == f"job:{JOB}"
 
 
-async def test_a_restarted_engine_gets_a_new_token(rx: Recon) -> None:
+async def test_rotated_engine_token_fails_closed(rx: Recon) -> None:
     await rx.login("anna")
     assert (
         await rx.c.post("/app/api/recon/scans", json={"target": "example.com"}, headers=SAME)
     ).status_code == 200
-    rx.fake.token = "t2"  # noqa: S105  # the engine restarted
+    rx.fake.token = "t2"  # noqa: S105  # engine token rotated without updating Argus
     assert (
         await rx.c.post("/app/api/recon/scans", json={"target": "example.com"}, headers=SAME)
-    ).status_code == 200
+    ).status_code == 502
 
 
 async def test_monitors_need_admin(rx: Recon) -> None:

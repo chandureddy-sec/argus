@@ -60,7 +60,8 @@ def where(rules: Rules) -> list[Any]:
     )
     no_feed = ~exists().where(Sighting.indicator_id == Indicator.id)
     live = and_(Indicator.status == "active", Indicator.priority_score >= rules.min_score)
-    state = or_(live, Indicator.status == "false_positive") if rules.revocations else live
+    revoked = Indicator.status.in_(("false_positive", "expired", "revoked"))
+    state = or_(live, revoked) if rules.revocations else live
     conds: list[Any] = [
         Indicator.tlp.in_(levels(rules.max_tlp)),
         Indicator.pattern.is_not(None),

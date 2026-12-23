@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"reconx/internal/netguard"
 	"reconx/pkg/models"
 )
 
@@ -31,15 +32,21 @@ func Inspect(ctx context.Context, host string) (*models.TLSInfo, error) {
 	addr := net.JoinHostPort(host, "443")
 	dialer := &tls.Dialer{
 		NetDialer: &net.Dialer{Timeout: 10 * time.Second},
-		Config: &tls.Config{InsecureSkipVerify: true, ServerName: host},
+		Config:    &tls.Config{InsecureSkipVerify: true, ServerName: host},
 	}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	safeDial := netguard.SafeDialContext(dialer.NetDialer)
+	rawConn, err := safeDial(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("TLS dial failed: %w", err)
 	}
+	tlsConn := tls.Client(rawConn, dialer.Config)
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		rawConn.Close()
+		return nil, fmt.Errorf("TLS handshake failed: %w", err)
+	}
+	conn := tlsConn
 	defer conn.Close()
 
-	tlsConn := conn.(*tls.Conn)
 	state := tlsConn.ConnectionState()
 
 	if len(state.PeerCertificates) == 0 {
@@ -75,9 +82,9 @@ func Inspect(ctx context.Context, host string) (*models.TLSInfo, error) {
 	hstsCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(hstsCtx, http.MethodHead, "https://"+host, nil)
-	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	client := netguard.NewSafeClient(5*time.Second, nil, func(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
-	}}
+	})
 	if resp, err := client.Do(req); err == nil {
 		info.HSTSHeader = resp.Header.Get("Strict-Transport-Security")
 		resp.Body.Close()

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"reconx/internal/netguard"
 )
 
 // ValidateWebhook accepts empty (no webhook) or an http(s) URL.
@@ -124,7 +126,7 @@ func (n *Notifier) post(ctx context.Context, hook string, a Alert) error {
 	}
 	client := n.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = netguard.NewSafeClient(15*time.Second, nil, nil)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hook, bytes.NewReader(body))
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"reconx/internal/netguard"
 	"reconx/pkg/models"
 )
 
@@ -22,9 +23,7 @@ var patterns = map[string]*regexp.Regexp{
 
 // AnalyzeScripts fetches scripts and scans them for exposed secrets or issues.
 func AnalyzeScripts(ctx context.Context, scriptURLs []string, baseDomain string) []models.JSFinding {
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-	}
+	client := netguard.NewSafeClient(10*time.Second, nil, nil)
 
 	var findings []models.JSFinding
 
@@ -40,13 +39,14 @@ func AnalyzeScripts(ctx context.Context, scriptURLs []string, baseDomain string)
 		if err != nil {
 			continue
 		}
-		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
 			continue
 		}
 
-		bodyBytes, err := io.ReadAll(resp.Body)
+		bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		resp.Body.Close()
 		if err != nil {
 			continue
 		}

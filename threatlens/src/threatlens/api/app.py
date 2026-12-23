@@ -22,9 +22,12 @@ from threatlens.api.cases import router as cases_router
 from threatlens.api.catalog import router as catalog_router
 from threatlens.api.detect import router as detect_router
 from threatlens.api.enrich import router as enrich_router
+from threatlens.api.ingest import router as ingest_router
 from threatlens.api.kb import router as kb_router
 from threatlens.api.produce import router as produce_router
 from threatlens.api.share import router as share_router
+from threatlens.api.siem_app import router as siem_app_router
+from threatlens.api.sonar import router as sonar_router
 from threatlens.api.v1 import router as v1_router
 from threatlens.argus_api import router as argus_router
 from threatlens.argus_intel import router as intel_router
@@ -105,7 +108,13 @@ def create_app(
         from arq import create_pool
         from arq.connections import RedisSettings
 
-        pool = await create_pool(RedisSettings.from_dsn(settings.redis_url.get_secret_value()))
+        from threatlens.worker import json_deserializer, json_serializer
+
+        pool = await create_pool(
+            RedisSettings.from_dsn(settings.redis_url.get_secret_value()),
+            job_serializer=json_serializer,
+            job_deserializer=json_deserializer,
+        )
 
         async def enqueue_run(name: str, force: bool) -> bool:
             # A fixed job id makes a second trigger a no-op while one is queued.
@@ -118,7 +127,10 @@ def create_app(
         app.state.enqueue = enqueue or enqueue_run
         http = enrichment_http(settings)
         app.state.enrich = EnrichmentService(app.state.sessionmaker, http, RedisQuotaStore(redis), settings)
-        app.state.recon = recon or (Engine(settings.reconx_url) if settings.reconx_url else None)
+        recon_token = settings.reconx_api_token.get_secret_value() if settings.reconx_api_token else None
+        app.state.recon = recon or (
+            Engine(settings.reconx_url, api_token=recon_token) if settings.reconx_url else None
+        )
         log.info("api.startup", version=__version__, env=settings.env.value)
         try:
             yield
@@ -156,6 +168,9 @@ def create_app(
     app.include_router(taxii_router)  # TAXII 2.1, read-only (ADR 0019)
     app.include_router(share_router)  # integrations, alert rules, sightings (ADR 0019)
     app.include_router(detect_router)  # detection engineering (ADR 0020)
+    app.include_router(ingest_router)  # OCSF telemetry ingest & DLQ (Phase 1.2-1.3)
+    app.include_router(siem_app_router)  # in-app SIEM Events, DLQ & Correlation
+    app.include_router(sonar_router)  # in-app SonarQube / Code Quality proxy
     app.include_router(produce_router)  # products, lookalikes, AI assistant (ADR 0021, 0022)
     app.include_router(webapp_api)  # before the app's catch-all route
     app.include_router(webapp_router)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"reconx/internal/netguard"
 	"reconx/pkg/models"
 )
 
@@ -27,15 +28,13 @@ func Probe(ctx context.Context, host string) (*models.HTTPProbeResult, error) {
 
 // ProbeURL executes the probe on a specific URL and tracks redirects manually.
 func ProbeURL(ctx context.Context, startURL string) (*models.HTTPProbeResult, error) {
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	client := netguard.NewSafeClient(
+		10*time.Second,
+		&tls.Config{InsecureSkipVerify: true},
+		func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
-	}
+	)
 
 	result := &models.HTTPProbeResult{
 		URL:           startURL,

@@ -225,14 +225,20 @@ func TestWebhookKindsAndSend(t *testing.T) {
 		{Severity: SevLow, Title: "small"},
 		{Severity: SevMedium, Title: "fail-me"},
 	}
-	(&Notifier{}).Send(context.Background(), m, alerts)
+	(&Notifier{Client: srv.Client()}).Send(context.Background(), m, alerts)
 	if alerts[0].Delivered != "sent" || !strings.HasPrefix(alerts[1].Delivered, "skipped") || !strings.HasPrefix(alerts[2].Delivered, "failed: HTTP 400") {
 		t.Errorf("delivery = %q / %q / %q", alerts[0].Delivered, alerts[1].Delivered, alerts[2].Delivered)
+	}
+	// Default Notifier (no custom Client) blocks loopback/private webhooks (SSRF guard).
+	ssrfAlert := []Alert{{Severity: SevHigh, Title: "blocked"}}
+	(&Notifier{}).Send(context.Background(), m, ssrfAlert)
+	if !strings.Contains(ssrfAlert[0].Delivered, "blocked") {
+		t.Errorf("expected SSRF guard to block loopback webhook, got %q", ssrfAlert[0].Delivered)
 	}
 	if len(bodies) != 2 || bodies[0]["alert"] == nil || !strings.Contains(bodies[0]["text"].(string), "[ReconX HIGH] big") {
 		t.Errorf("generic payloads = %+v", bodies)
 	}
-	if err := (&Notifier{}).Test(context.Background(), m); err != nil {
+	if err := (&Notifier{Client: srv.Client()}).Test(context.Background(), m); err != nil {
 		t.Errorf("test webhook: %v", err)
 	}
 }

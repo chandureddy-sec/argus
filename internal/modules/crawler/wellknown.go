@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"reconx/internal/netguard"
 )
 
 // WellKnownResult holds data from well-known security/crawl files.
@@ -23,7 +25,7 @@ func FetchWellKnown(ctx context.Context, baseURL string) *WellKnownResult {
 		base = "https://" + base
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := netguard.NewSafeClient(10*time.Second, nil, nil)
 	result := &WellKnownResult{}
 
 	// Fetch robots.txt

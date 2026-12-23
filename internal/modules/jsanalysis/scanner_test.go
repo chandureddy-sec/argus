@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"reconx/internal/netguard"
 )
 
 func TestAnalyzeScripts_DetectsSecretAndSourceMap(t *testing.T) {
@@ -22,7 +24,7 @@ func TestAnalyzeScripts_DetectsSecretAndSourceMap(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(netguard.WithAllowLoopback(context.Background()), 10*time.Second)
 	defer cancel()
 
 	findings := AnalyzeScripts(ctx, []string{srv.URL + "/app.js"}, srv.URL)
@@ -51,7 +53,7 @@ func TestAnalyzeScripts_CleanScriptNoFinding(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(netguard.WithAllowLoopback(context.Background()), 10*time.Second)
 	defer cancel()
 
 	if findings := AnalyzeScripts(ctx, []string{srv.URL + "/clean.js"}, srv.URL); len(findings) != 0 {

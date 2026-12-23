@@ -500,7 +500,8 @@ async def deliver(
     status: dict[int, dict[str, str]] = {e[0]: {} for e in evs}
     for ch_id, kind, config, secret, internal, max_tlp, used in plan:
         backlog = 0
-        async with sinks.http_for(internal, settings, retries=0) as http:
+        # Bounded retry (2 attempts with backoff) for transient 5xx/network hiccups.
+        async with sinks.http_for(internal, settings, retries=2) as http:
             for ev_id, title, lines, link, tlp in evs:
                 if tlp == "TLP:RED" or tlp_rules.rank(tlp) > tlp_rules.rank(max_tlp):
                     status[ev_id][str(ch_id)] = "held: above this channel's TLP"

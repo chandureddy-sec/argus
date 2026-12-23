@@ -25,6 +25,8 @@ class Base(DeclarativeBase):
 
 
 def make_engine(url: str) -> AsyncEngine:
+    if not url or not url.strip():
+        raise ValueError("TL_DATABASE_URL must be configured")
     if url.startswith("sqlite"):
         # SQLite (tests and quick local trials only): one file, no server.
         return create_async_engine(url)

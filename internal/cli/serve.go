@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -45,6 +46,10 @@ ReconX + ThreatLens front end, which runs the engine for you in its Docker stack
 (.\tl up in threatlens/). The server binds to localhost unless told otherwise; it has
 no user accounts, so never expose it: Argus adds sign-in, roles and audit in front.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		envToken := strings.TrimSpace(os.Getenv("RECONX_API_TOKEN"))
+		if envToken == "" && !isLoopbackHost(serveHost) {
+			return fmt.Errorf("RECONX_API_TOKEN must be set when binding non-loopback host %q", serveHost)
+		}
 		srv := newWebServer()
 		addr := net.JoinHostPort(serveHost, fmt.Sprintf("%d", servePort))
 
@@ -88,9 +93,13 @@ type webServer struct {
 }
 
 func newWebServer() *webServer {
+	tok := strings.TrimSpace(os.Getenv("RECONX_API_TOKEN"))
+	if tok == "" {
+		tok = randomToken()
+	}
 	return &webServer{
 		jobs:  newJobManager(),
-		token: randomToken(),
+		token: tok,
 		monitors: newMonitorRunner(func(msg string) {
 			fmt.Printf("  %s  %s\n", time.Now().Format("15:04:05"), msg)
 		}),
@@ -100,19 +109,60 @@ func newWebServer() *webServer {
 func (s *webServer) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
-	mux.HandleFunc("/api/config", s.handleConfig)
-	mux.HandleFunc("/api/scans", s.handleListScans)
-	mux.HandleFunc("/api/scan/", s.handleScanFile)  // /api/scan/{file}[/html|/download]
-	mux.HandleFunc("/api/newscan", s.handleNewScan) // POST
-	mux.HandleFunc("/api/job/", s.handleJob)        // /api/job/{id}[/events|/report|/html|/download|/save]
-	mux.HandleFunc("/api/compare", s.handleCompare) // ?a=<ref>&b=<ref>
-	mux.HandleFunc("/api/worldmap", s.handleWorldMap)
-	mux.HandleFunc("/api/monitors", s.handleMonitors) // GET list, POST add
-	mux.HandleFunc("/api/monitors/", s.handleMonitor) // POST /api/monitors/{id}/{run|pause|resume|delete|test}
-	mux.HandleFunc("/api/alerts", s.handleAlerts)     // ?target=&limit=
-	mux.HandleFunc("/api/keys", s.handleKeys)         // GET status, POST {name,value}
-	mux.HandleFunc("/api/keys/test", s.handleKeyTest) // POST {name}
+	mux.HandleFunc("/healthz", s.handleHealthz)
+	mux.HandleFunc("/api/config", s.requireAuth(s.handleConfig))
+	mux.HandleFunc("/api/scans", s.requireAuth(s.handleListScans))
+	mux.HandleFunc("/api/scan/", s.requireAuth(s.handleScanFile))  // /api/scan/{file}[/html|/download]
+	mux.HandleFunc("/api/newscan", s.requireAuth(s.handleNewScan)) // POST
+	mux.HandleFunc("/api/job/", s.requireAuth(s.handleJob))        // /api/job/{id}[/events|/report|/html|/download|/save]
+	mux.HandleFunc("/api/compare", s.requireAuth(s.handleCompare)) // ?a=<ref>&b=<ref>
+	mux.HandleFunc("/api/worldmap", s.requireAuth(s.handleWorldMap))
+	mux.HandleFunc("/api/monitors", s.requireAuth(s.handleMonitors)) // GET list, POST add
+	mux.HandleFunc("/api/monitors/", s.requireAuth(s.handleMonitor)) // POST /api/monitors/{id}/{run|pause|resume|delete|test}
+	mux.HandleFunc("/api/alerts", s.requireAuth(s.handleAlerts))     // ?target=&limit=
+	mux.HandleFunc("/api/keys", s.requireAuth(s.handleKeys))         // GET status, POST {name,value}
+	mux.HandleFunc("/api/keys/test", s.requireAuth(s.handleKeyTest)) // POST {name}
 	return mux
+}
+
+func (s *webServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *webServer) authorized(r *http.Request) bool {
+	if s.token == "" {
+		return false
+	}
+	got := strings.TrimSpace(r.Header.Get("X-ReconX-Token"))
+	if got == "" {
+		auth := r.Header.Get("Authorization")
+		if prefix, rest, ok := strings.Cut(auth, " "); ok && strings.EqualFold(prefix, "Bearer") {
+			got = strings.TrimSpace(rest)
+		}
+	}
+	if len(got) != len(s.token) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1
+}
+
+func (s *webServer) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.authorized(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *webServer) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -125,10 +175,10 @@ func (s *webServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "ReconX engine API. Its dashboard is Argus: open http://127.0.0.1:8000/app/ (the ThreatLens stack runs this engine for you).\n")
 }
 
-// handleConfig returns the session token the page must echo back on POSTs.
+// handleConfig reports engine integration status. Never returns auth tokens.
 func (s *webServer) handleConfig(w http.ResponseWriter, r *http.Request) {
 	tl := threatlens.Config{}.FromEnv()
-	writeJSON(w, map[string]any{"token": s.token, "threatlens": tl.Configured(), "threatlens_url": tl.URL})
+	writeJSON(w, map[string]any{"threatlens": tl.Configured(), "threatlens_url": tl.URL})
 }
 
 // handleListScans returns summaries of saved scans (reports/ dir) plus finished
@@ -188,8 +238,7 @@ func (s *webServer) handleNewScan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.Header.Get("X-ReconX-Token") != s.token {
-		http.Error(w, "invalid session token — reload the page", http.StatusForbidden)
+	if !s.checkToken(w, r) {
 		return
 	}
 	var opts ScanOptions
@@ -284,8 +333,7 @@ func (s *webServer) handleJobSave(w http.ResponseWriter, r *http.Request, job *J
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.Header.Get("X-ReconX-Token") != s.token {
-		http.Error(w, "invalid session token — reload the page", http.StatusForbidden)
+	if !s.checkToken(w, r) {
 		return
 	}
 
@@ -397,10 +445,10 @@ func (s *webServer) handleKeyTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, keystore.Verify(ctx, k.Name, strings.TrimSpace(os.Getenv(k.Env))))
 }
 
-// checkToken rejects state-changing requests without the session token.
+// checkToken rejects requests without a valid engine API token (constant-time).
 func (s *webServer) checkToken(w http.ResponseWriter, r *http.Request) bool {
-	if r.Header.Get("X-ReconX-Token") != s.token {
-		http.Error(w, "invalid session token — reload the page", http.StatusForbidden)
+	if !s.authorized(r) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return false
 	}
 	return true
@@ -815,7 +863,7 @@ func writeJSON(w http.ResponseWriter, v interface{}) {
 }
 
 func randomToken() string {
-	b := make([]byte, 16)
+	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }

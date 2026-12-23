@@ -22,7 +22,7 @@ from threatlens import tlp as tlp_rules
 from threatlens.auth import Principal
 from threatlens.logs import get_logger
 from threatlens.models import User
-from threatlens.settings import Settings
+from threatlens.settings import Environment, Settings
 
 log = get_logger("threatlens.session")
 
@@ -34,7 +34,9 @@ _EPHEMERAL = secrets.token_bytes(32)
 def secret(settings: Settings) -> bytes:
     if settings.secret_key is not None:
         return settings.secret_key.get_secret_value().encode()
-    # Without TL_SECRET_KEY sessions still work, but only until the process restarts.
+    if settings.env == Environment.PROD:
+        raise RuntimeError("TL_SECRET_KEY must be configured when TL_ENV=prod")
+    # Dev/test only: without TL_SECRET_KEY sessions end when the process restarts.
     return _EPHEMERAL
 
 

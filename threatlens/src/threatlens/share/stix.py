@@ -79,15 +79,24 @@ def identity(name: str) -> dict[str, Any]:
     }
 
 
+_REVOKED_STATUSES = ("false_positive", "expired", "revoked")
+
+
 def _indicator_types(row: Row) -> list[str]:
     if row.ind.status == "false_positive":
         return ["benign"]
+    if row.ind.status in ("expired", "revoked"):
+        return ["anomalous-activity"]
     return ["malicious-activity"] if (row.ind.priority_score or 0) >= 60 else ["anomalous-activity"]
 
 
 def _describe(row: Row) -> str:
     if row.ind.status == "false_positive":
         return "Withdrawn: an analyst found this value is not malicious."
+    if row.ind.status == "expired":
+        return "Withdrawn: indicator expired after aging out of active feeds."
+    if row.ind.status == "revoked":
+        return "Withdrawn: indicator was revoked."
     names = ", ".join(sorted(src.title for src in row.sources)) or "our analysts"
     return f"Priority {round(row.ind.priority_score or 0)}/100, reported by {names}."
 
@@ -127,7 +136,7 @@ def indicator(row: Row, producer_id: str) -> dict[str, Any]:
     ]
     if refs:
         out["external_references"] = refs
-    if ind.status == "false_positive":
+    if ind.status in _REVOKED_STATUSES:
         out["revoked"] = True
     return out
 

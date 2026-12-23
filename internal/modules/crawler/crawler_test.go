@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"reconx/internal/netguard"
 )
 
 func TestExtractForms_LoginAndCSRF(t *testing.T) {
@@ -71,7 +73,7 @@ func TestCrawl_WalksSameOriginAndFindsForm(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(netguard.WithAllowLoopback(context.Background()), 15*time.Second)
 	defer cancel()
 
 	opts := DefaultOptions()

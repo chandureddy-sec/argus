@@ -51,3 +51,14 @@ class RawStore:
         if hashlib.sha256(body).hexdigest() != sha256:
             raise RawStoreError(f"integrity check failed for {ref}")
         return body
+
+    def delete(self, ref: str) -> bool:
+        """Remove a stored payload if it exists inside the store root."""
+        root = self.root.resolve()
+        path = (self.root / ref).resolve()
+        if not path.is_relative_to(root):
+            raise RawStoreError("reference outside the store")
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True

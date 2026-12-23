@@ -89,7 +89,7 @@ async def status(request: Request) -> dict[str, Any]:
     if engine is None:
         return {"configured": False, "reachable": False}
     try:
-        await engine.token(refresh=True)
+        await engine.get_json("/healthz")
         return {"configured": True, "reachable": True, "browser": False, "nmap": True}
     except EngineError:
         return {"configured": True, "reachable": False}

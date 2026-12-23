@@ -14,8 +14,12 @@ x-app: &app
   env_file: .env
   environment:
     TL_DATABASE_URL: postgresql+asyncpg://threatlens:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/threatlens
-    TL_REDIS_URL: redis://redis:6379/0
+    TL_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
     TL_RECONX_URL: http://reconx:8787
+    TL_RECONX_API_TOKEN: ${RECONX_API_TOKEN:?set RECONX_API_TOKEN in .env}
+    TL_SONAR_URL: ${TL_SONAR_URL:-}
+    TL_SONAR_TOKEN: ${TL_SONAR_TOKEN:-}
+    TL_SONAR_PROJECT_KEY: ${TL_SONAR_PROJECT_KEY:-chandureddy-sec_argus}
     # API worker processes; uvicorn reads it, the others ignore it. One worker serves about
     # 100 cached lookups/s, two about 210 (docs/PERFORMANCE.md).
     WEB_CONCURRENCY: ${TL_API_WORKERS:-2}
@@ -27,12 +31,14 @@ x-app: &app
 services:
   db:
     image: postgres:16-alpine
+    mem_limit: 768m
     environment:
       POSTGRES_USER: threatlens
       POSTGRES_DB: threatlens
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes: [pgdata:/var/lib/postgresql/data]
     ports: ["127.0.0.1:5432:5432"]
+    networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U threatlens -d threatlens"]
       interval: 5s
@@ -41,11 +47,15 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    mem_limit: 128m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
     volumes: [redisdata:/data]
     ports: ["127.0.0.1:6379:6379"]
+    networks: [backend]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -54,14 +64,17 @@ services:
     <<: *app
     command: ["alembic", "upgrade", "head"]
     restart: "no"
+    networks: [backend]
     healthcheck: { disable: true }
     depends_on:
       db: { condition: service_healthy }
 
   api:
     <<: *app
+    mem_limit: 512m
     ports: ["127.0.0.1:8000:8000"]
     restart: unless-stopped
+    networks: [backend, egress]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
       interval: 10s
@@ -78,7 +91,16 @@ services:
       context: ..
       dockerfile: deploy/reconx.Dockerfile
     image: argus-reconx:dev
+    mem_limit: 256m
+    environment:
+      RECONX_API_TOKEN: ${RECONX_API_TOKEN:?set RECONX_API_TOKEN in .env}
+      # Optional OSINT API keys (set in .env). Blank = the source stays
+      # skipped (GitHub) or runs at the anonymous quota (urlscan/certspotter).
+      RECONX_GITHUB_TOKEN: ${RECONX_GITHUB_TOKEN:-}
+      RECONX_URLSCAN_API_KEY: ${RECONX_URLSCAN_API_KEY:-}
+      RECONX_CERTSPOTTER_API_KEY: ${RECONX_CERTSPOTTER_API_KEY:-}
     volumes: [recondata:/data]
+    networks: [backend, egress]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -87,13 +109,16 @@ services:
 
   worker:
     <<: *app
+    mem_limit: 768m
     command: ["arq", "threatlens.worker.WorkerSettings"]
     environment:
       TL_DATABASE_URL: postgresql+asyncpg://threatlens:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/threatlens
-      TL_REDIS_URL: redis://redis:6379/0
+      TL_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
       TL_RECONX_URL: http://reconx:8787
+      TL_RECONX_API_TOKEN: ${RECONX_API_TOKEN:?set RECONX_API_TOKEN in .env}
       TL_DATA_DIR: /app/data
     volumes: [rawdata:/app/data]  # the only writable path besides /tmp
+    networks: [backend, egress]
     restart: unless-stopped
     # Healthy while the worker's heartbeat (written at start-up and every 5 min) is fresh.
     healthcheck:
@@ -105,6 +130,11 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+
+networks:
+  backend:
+    internal: true
+  egress: {}
 
 volumes:
   pgdata:

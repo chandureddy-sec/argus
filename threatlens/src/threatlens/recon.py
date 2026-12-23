@@ -1,9 +1,10 @@
 """The ReconX engine as Argus uses it (ADR 0014).
 
-ReconX's web server has no user accounts: a per-process token, readable by
-anyone who can reach it, guards its POSTs. So it runs on the compose network
-only, and every request reaches it through Argus, after Argus's sign-in, role
-checks and audit. This module is the client; ``recon_api`` the routes.
+ReconX's web server runs on an internal compose network only, authenticated
+with a shared ``RECONX_API_TOKEN`` / ``TL_RECONX_API_TOKEN`` sent as
+``X-ReconX-Token``. Every request reaches it through Argus, after Argus's
+sign-in, role checks and audit. This module is the client; ``recon_api`` the
+routes.
 """
 
 from __future__ import annotations
@@ -53,32 +54,37 @@ def ref_path(ref: str, action: str = "") -> str:
 
 
 class Engine:
-    def __init__(self, base_url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        api_token: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
+        self._token = (api_token or "").strip()
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
             transport=transport,
             timeout=httpx.Timeout(30.0, connect=5.0),
             follow_redirects=False,
         )
-        self._token: str | None = None
 
     async def aclose(self) -> None:
         await self.client.aclose()
 
+    def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        h = dict(extra or {})
+        if self._token:
+            h["X-ReconX-Token"] = self._token
+        return h
+
     async def _send(self, method: str, path: str, **kw: Any) -> httpx.Response:
+        kw["headers"] = self._headers(kw.get("headers"))
         try:
             return await self.client.request(method, path, **kw)
         except httpx.HTTPError as e:
             raise EngineError(f"the recon engine isn't reachable ({type(e).__name__})") from e
-
-    async def token(self, refresh: bool = False) -> str:
-        if self._token is None or refresh:
-            r = await self._send("GET", "/api/config")
-            if r.status_code != 200:
-                raise EngineError("the recon engine didn't answer", r.status_code)
-            self._token = str(r.json().get("token") or "")
-        return self._token
 
     async def get(self, path: str, params: dict[str, str] | None = None) -> httpx.Response:
         return await self._send("GET", path, params=params)
@@ -90,21 +96,18 @@ class Engine:
         return r.json()
 
     async def post_json(self, path: str, body: Any | None = None) -> Any:
-        """POST with the engine's token; a restarted engine has a new one, so retry once."""
-        for attempt in (0, 1):
-            headers = {"X-ReconX-Token": await self.token(refresh=attempt == 1)}
-            r = await self._send("POST", path, json=body if body is not None else {}, headers=headers)
-            if r.status_code == 403 and "token" in r.text and attempt == 0:
-                continue
-            if r.status_code not in (200, 202):
-                raise EngineError(r.text.strip()[:300] or "engine error", r.status_code)
-            return r.json()
-        raise EngineError("the recon engine refused the request", 403)
+        """POST with the env-configured engine API token."""
+        r = await self._send("POST", path, json=body if body is not None else {})
+        if r.status_code not in (200, 202):
+            raise EngineError(r.text.strip()[:300] or "engine error", r.status_code)
+        return r.json()
 
     async def stream(self, path: str) -> AsyncIterator[bytes]:
         """Relay a server-sent event stream, chunk by chunk."""
         try:
-            async with self.client.stream("GET", path, timeout=httpx.Timeout(None, connect=5.0)) as r:
+            async with self.client.stream(
+                "GET", path, headers=self._headers(), timeout=httpx.Timeout(None, connect=5.0)
+            ) as r:
                 if r.status_code != 200:
                     err = json.dumps(
                         {"step": "error", "message": "scan not found", "percent": 100, "level": "error"}

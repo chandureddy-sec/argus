@@ -52,3 +52,14 @@ Thumbs.db
 *~
 .idea/
 .vscode/
+
+# ───────────────────────── Local agent tooling & scratch ───────────────────
+.claude/
+.codex/
+.impeccable/
+.gstack/
+.hypothesis/
+aed-agent
+coverage.out
+coverage.xml
+.coverage

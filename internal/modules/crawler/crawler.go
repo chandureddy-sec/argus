@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"reconx/internal/netguard"
 	"reconx/pkg/models"
 )
 
@@ -60,15 +61,12 @@ func Crawl(ctx context.Context, rootURL string, opts Options) (*Result, error) {
 	}
 
 	baseDomain := parsed.Hostname()
-	client := &http.Client{
-		Timeout: opts.Timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 {
-				return fmt.Errorf("too many redirects")
-			}
-			return nil
-		},
-	}
+	client := netguard.NewSafeClient(opts.Timeout, nil, func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("too many redirects")
+		}
+		return nil
+	})
 
 	var mu sync.Mutex
 	visited := make(map[string]bool)

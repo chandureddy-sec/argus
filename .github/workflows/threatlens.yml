@@ -72,7 +72,7 @@ jobs:
         # (they download at run time; ADR 0020). Re-check when diskcache ships a fix.
         run: uv run pip-audit --ignore-vuln PYSEC-2026-2447
       - name: semgrep
-        run: uvx semgrep scan --config p/python --config p/secrets --error src
+        run: uvx semgrep scan --metrics=off --config p/python --config p/secrets --error src
       - name: gitleaks (secrets in history)
         uses: gitleaks/gitleaks-action@v3
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
@@ -98,6 +98,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build image
         run: docker build --build-context webapp-src=../web -t threatlens:ci .
+      - name: Build ReconX image
+        run: docker build -f ../deploy/reconx.Dockerfile -t argus-reconx:ci ..
       - name: Trivy (image vulnerabilities)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -109,6 +111,13 @@ jobs:
           # Trivy's gcp-service-account secret rule mistakes for a key (no key material).
           # Only its source directory is skipped; its dist-info (vulnerability data) is scanned.
           skip-dirs: app/.venv/lib/python3.12/site-packages/anthropic
+      - name: Trivy (ReconX image vulnerabilities)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: argus-reconx:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
       - name: SBOM (CycloneDX)
         uses: anchore/sbom-action@v0.24.3
         with:
@@ -124,7 +133,7 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP/detections:/rules:ro" jasonish/suricata:7.0 -T -S /rules/argus.rules -l /tmp
       - name: Compose smoke test
         run: |
-          printf 'POSTGRES_PASSWORD=ci-only-password\n' > .env
+          printf 'POSTGRES_PASSWORD=ci-only-password\nREDIS_PASSWORD=ci-only-redis-password\nRECONX_API_TOKEN=ci-only-reconx-token\n' > .env
           docker compose up -d --wait
           curl -fsS http://127.0.0.1:8000/readyz
           docker compose down -v
