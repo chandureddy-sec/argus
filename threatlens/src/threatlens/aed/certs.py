@@ -99,8 +99,6 @@ class CA:
         """SHA-256 of the CA certificate (DER), hex. An agent pins this to verify
         the server before trusting it — the same bytes an OpenSSL/Go consumer
         hashes, so the install command and the agent agree."""
-        import hashlib
-
         der = self._cert.public_bytes(serialization.Encoding.DER)
         return hashlib.sha256(der).hexdigest()
 

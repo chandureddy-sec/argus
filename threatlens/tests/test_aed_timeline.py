@@ -65,3 +65,13 @@ def test_gateway_endpoint_events_admin_gated() -> None:
     body = r.json()
     assert body["agent_id"] == "vm1"
     assert body["events"][0]["src_ip"] == "10.0.0.9"
+
+
+def test_events_for_falls_back_to_user_hash() -> None:
+    s = InMemoryEventStore()
+    now = datetime.now(UTC)
+    ev = _event("vm1")
+    del ev["fields"]["user"]
+    ev["fields"]["user_hash"] = "deadbeef01234567"
+    s.store([ev], now)
+    assert s.events_for("vm1")[0]["user"] == "deadbeef01234567"

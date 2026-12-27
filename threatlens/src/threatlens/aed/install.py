@@ -10,6 +10,7 @@ a client certificate.
 from __future__ import annotations
 
 import hashlib
+import shlex
 from pathlib import Path
 
 
@@ -43,15 +44,15 @@ def linux_install_command(*, advertise_url: str, token: str, ca_fingerprint: str
             "set -eu",
             "umask 077",
             'D="$(mktemp -d)"',
-            f'curl {curl_flags} "{agent_url}" -o "$D/aed-agent"',
-            f'echo "{agent_sha256}  $D/aed-agent" | sha256sum -c -',
+            f'curl {curl_flags} {shlex.quote(agent_url)} -o "$D/aed-agent"',
+            f'printf "%s  %s\\n" {shlex.quote(agent_sha256)} "$D/aed-agent" | sha256sum -c -',
             'sudo install -m 0755 -o root -g root "$D/aed-agent" /usr/local/bin/aed-agent',
             "sudo install -d -m 0700 /etc/aed-agent",
             (
                 "sudo /usr/local/bin/aed-agent install"
-                f' --gateway "{url}"'
-                f' --ca-fingerprint "{ca_fingerprint}"'
-                f' --token "{token}"'
+                f" --gateway {shlex.quote(url)}"
+                f" --ca-fingerprint {shlex.quote(ca_fingerprint)}"
+                f" --token {shlex.quote(token)}"
                 " --config /etc/aed-agent"
             ),
             "sudo chmod 600 /etc/aed-agent/agent.conf",

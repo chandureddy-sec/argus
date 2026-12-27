@@ -105,6 +105,13 @@ def _tag_names(raw_tags: Any) -> list[str]:
     return out
 
 
+def _safe_int(val: Any, fallback: int) -> int:
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return fallback
+
+
 def _shape_event(ev: dict[str, Any], *, include_attrs: bool = False) -> dict[str, Any]:
     tags_raw = ev.get("Tag") or []
     tlp = _event_tlp(tags_raw)
@@ -112,6 +119,8 @@ def _shape_event(ev: dict[str, Any], *, include_attrs: bool = False) -> dict[str
     org: dict[str, Any] = orgc if isinstance(orgc, dict) else {}
     tl_id = str(ev.get("threat_level_id", "4"))
     an_id = str(ev.get("analysis", "0"))
+    attrs_raw = ev.get("Attribute")
+    attr_list = attrs_raw if isinstance(attrs_raw, list) else []
     out: dict[str, Any] = {
         "id": str(ev.get("id", "")),
         "uuid": str(ev.get("uuid", "")),
@@ -121,7 +130,9 @@ def _shape_event(ev: dict[str, Any], *, include_attrs: bool = False) -> dict[str
         "threatLevel": _THREAT_LEVEL.get(tl_id, "Undefined"),
         "analysis": _ANALYSIS.get(an_id, "Initial"),
         "published": bool(ev.get("published")),
-        "attributeCount": int(ev.get("attribute_count") or len(ev.get("Attribute") or [])),
+        "attributeCount": _safe_int(ev.get("attribute_count"), len(attr_list))
+        if ev.get("attribute_count") not in (None, "")
+        else len(attr_list),
         "tlp": tlp,
         "tags": _tag_names(tags_raw),
     }
@@ -184,7 +195,7 @@ async def status(request: Request) -> dict[str, Any]:
             except (FetchError, ValueError):
                 ev_count = None
         doc = json.loads(res.body or b"{}")
-        ver = str(doc.get("version") or "") or None
+        ver = (str(doc.get("version") or "") or None) if isinstance(doc, dict) else None
         return {
             "configured": True,
             "reachable": True,
@@ -236,7 +247,8 @@ async def list_events(
 
     items: list[dict[str, Any]] = []
     hidden = 0
-    for wrap in doc.get("response") or []:
+    resp_list = doc.get("response") if isinstance(doc, dict) else None
+    for wrap in resp_list if isinstance(resp_list, list) else []:
         ev = wrap.get("Event") if isinstance(wrap, dict) else None
         if not isinstance(ev, dict):
             continue
@@ -305,7 +317,9 @@ async def search_attributes(
 
     items: list[dict[str, Any]] = []
     hidden = 0
-    for a in (doc.get("response") or {}).get("Attribute") or []:
+    resp_obj = doc.get("response") if isinstance(doc, dict) else None
+    attr_rows = resp_obj.get("Attribute") if isinstance(resp_obj, dict) else None
+    for a in attr_rows if isinstance(attr_rows, list) else []:
         if not isinstance(a, dict) or a.get("deleted") in (True, "1", 1):
             continue
         ev_raw = a.get("Event")

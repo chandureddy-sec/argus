@@ -119,7 +119,9 @@ def _norm_file(path: str, root: Path | None = None) -> str:
         r = root.as_posix().rstrip("/") + "/"
         if p.startswith(r):
             p = p[len(r) :]
-    p = p.lstrip("./")
+    while p.startswith("./"):
+        p = p[2:]
+    p = p.lstrip("/")
     return p[:300]
 
 
@@ -200,6 +202,36 @@ def deduplicate(raw: Sequence[RawFinding]) -> tuple[list[UnifiedFinding], int]:
 # ── Safe source staging ──────────────────────────────────────────────────────
 
 
+_ENV_ALLOWLIST = (
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "SYSTEMROOT",
+    "WINDIR",
+    "PATHEXT",
+    "COMSPEC",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+)
+
+
+def _safe_subprocess_env(**extra: str) -> dict[str, str]:
+    """Minimal allowlisted environment so app secrets never leak to scanners."""
+    env = {k: v for k in _ENV_ALLOWLIST if (v := os.environ.get(k)) is not None}
+    env.update(extra)
+    return env
+
+
 def safe_extract_zip(zip_bytes: bytes, dest: Path) -> int:
     """Safely extract a ZIP archive with Zip Slip, symlink, and zip-bomb checks."""
     if len(zip_bytes) > MAX_ZIP_BYTES:
@@ -216,6 +248,7 @@ def safe_extract_zip(zip_bytes: bytes, dest: Path) -> int:
 
     dest_root = dest.resolve()
     total_unpacked = 0
+    actual_total = 0
     file_count = 0
 
     with zf:
@@ -234,6 +267,8 @@ def safe_extract_zip(zip_bytes: bytes, dest: Path) -> int:
             posix = PurePosixPath(rel)
             if ".." in posix.parts:
                 raise SourceError(f"path traversal rejected in ZIP: {info.filename}")
+            if not posix.parts:
+                continue
 
             target = (dest_root / Path(*posix.parts)).resolve()
             if not target.is_relative_to(dest_root):
@@ -251,11 +286,10 @@ def safe_extract_zip(zip_bytes: bytes, dest: Path) -> int:
                 raise SourceError(f"ZIP exceeds {MAX_ZIP_FILES} files")
 
             target.parent.mkdir(parents=True, exist_ok=True)
-            written = 0
             with zf.open(info, "r") as src_f, target.open("wb") as out_f:
                 while chunk := src_f.read(65536):
-                    written += len(chunk)
-                    if written > MAX_UNPACKED_BYTES:
+                    actual_total += len(chunk)
+                    if actual_total > MAX_UNPACKED_BYTES:
                         raise SourceError("ZIP stream exceeded unpacked size limit")
                     out_f.write(chunk)
     return file_count
@@ -286,7 +320,7 @@ def validate_git_url(raw_url: str) -> str:
 def _clone_repo(git_url: str, dest: Path) -> None:
     if not shutil.which("git"):
         raise SourceError("git is not installed on the server")
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env = _safe_subprocess_env(GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="https")
     cmd = [
         "git",
         "-c",
@@ -360,12 +394,11 @@ def _run_semgrep(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         str(target),
     ]
     tmp_root = tempfile.gettempdir()
-    env = {
-        **os.environ,
-        "SEMGREP_SEND_METRICS": "off",
-        "XDG_CONFIG_HOME": tmp_root,
-        "HOME": tmp_root,
-    }
+    env = _safe_subprocess_env(
+        SEMGREP_SEND_METRICS="off",
+        XDG_CONFIG_HOME=tmp_root,
+        HOME=tmp_root,
+    )
     try:
         proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
@@ -450,12 +483,11 @@ def _run_trivy(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         "--quiet",
         str(target),
     ]
-    env = {
-        **os.environ,
-        "HOME": str(trivy_tmp),
-        "TMPDIR": str(trivy_tmp),
-        "TRIVY_NO_PROGRESS": "true",
-    }
+    env = _safe_subprocess_env(
+        HOME=str(trivy_tmp),
+        TMPDIR=str(trivy_tmp),
+        TRIVY_NO_PROGRESS="true",
+    )
     try:
         proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
@@ -545,6 +577,16 @@ async def _fetch_sonarqube(
         return [], ScannerStatus(
             "sonarqube", "skipped", 0, 0, error="TL_SONAR_URL / TL_SONAR_PROJECT_KEY not configured"
         )
+    parsed_sonar = urlparse(base)
+    if (
+        parsed_sonar.scheme not in ("http", "https")
+        or not parsed_sonar.netloc
+        or parsed_sonar.username
+        or parsed_sonar.password
+    ):
+        return [], ScannerStatus(
+            "sonarqube", "failed", 0, 0, error="TL_SONAR_URL must be an http(s) URL without credentials"
+        )
     tok = settings.sonar_token.get_secret_value().strip() if settings.sonar_token else ""
     headers = (
         {"Authorization": f"Basic {base64.b64encode(f'{tok}:'.encode()).decode('ascii')}"} if tok else {}
@@ -579,8 +621,16 @@ async def _fetch_sonarqube(
     dur = int((time.perf_counter() - t0) * 1000)
     if r.status_code != 200:
         return [], ScannerStatus("sonarqube", "failed", 0, dur, error=f"HTTP {r.status_code}")
+    try:
+        data = r.json()
+    except ValueError:
+        return [], ScannerStatus("sonarqube", "failed", 0, dur, error="invalid JSON from SonarQube")
+    if not isinstance(data, dict):
+        return [], ScannerStatus(
+            "sonarqube", "failed", 0, dur, error="unexpected response shape from SonarQube"
+        )
     out: list[RawFinding] = []
-    for it in r.json().get("issues") or []:
+    for it in data.get("issues") or []:
         comp = str(it.get("component") or "")
         if ":" in comp:
             comp = comp.split(":", 1)[1]
@@ -647,7 +697,7 @@ async def run_unified_scan(
         elif source_kind == "git":
             if not git_url:
                 raise SourceError("git_url is required when source_kind='git'")
-            validated = validate_git_url(git_url)
+            validated = await asyncio.to_thread(validate_git_url, git_url)
             await asyncio.to_thread(_clone_repo, validated, target)
             source_label = validated
             fs_target = target

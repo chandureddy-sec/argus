@@ -95,3 +95,19 @@ def test_gateway_is_isolated_from_main_api() -> None:
     paths = {getattr(r, "path", "") for r in app.routes}
     assert "/aed/ingest" in paths
     assert "/aed/healthz" in paths
+
+
+def test_ingest_rejects_non_object_or_non_list_events() -> None:
+    c = _client(AedConfig(enabled=True))
+    assert c.post("/aed/ingest", content=b"[1, 2]").status_code == 400
+    assert c.post("/aed/ingest", content=b'{"events": "not-a-list"}').status_code == 400
+
+
+def test_enroll_request_rejects_invalid_agent_id() -> None:
+    c = _client(AedConfig(enabled=True))
+    assert (
+        c.post("/aed/enroll", json={"token": "t", "csr_pem": "csr", "agent_id": "bad id!"}).status_code == 422
+    )
+    assert (
+        c.post("/aed/enroll", json={"token": "t", "csr_pem": "csr", "agent_id": "a" * 65}).status_code == 422
+    )

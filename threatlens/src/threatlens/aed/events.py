@@ -76,7 +76,7 @@ class InMemoryEventStore:
                     "activity": f.get("activity"),
                     "status": f.get("status"),
                     "src_ip": f.get("src_ip"),
-                    "user": f.get("user"),
+                    "user": f.get("user") or f.get("user_hash"),
                     "hostname": f.get("hostname"),
                     "stored_at": r["stored_at"].isoformat(),
                 }

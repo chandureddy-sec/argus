@@ -287,3 +287,29 @@ async def test_client_create_enrollment_posts_json() -> None:
         assert seen["method"] == "POST"
         assert str(seen["path"]).endswith("/aed/enrollments")
         assert seen["body"] == {"os": "linux", "name": "vm", "group": "lab"}
+
+
+async def test_create_enrollment_rejects_oversized_fields(aed_app: tuple[App, FakeAdmin]) -> None:
+    app, fake = aed_app
+    await app.login("ada")
+    r = await app.c.post("/app/api/aed/enrollments", json={"os": "linux", "name": "x" * 129}, headers=SAME)
+    assert r.status_code == 422
+    assert fake.created == []
+
+
+async def test_client_disables_redirects_and_trust_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+    real_client = httpx.AsyncClient
+
+    class _SpyClient(real_client):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            captured.update(kwargs)
+            super().__init__(
+                transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={"agents": []}))
+            )
+
+    monkeypatch.setattr("threatlens.aed_admin.httpx.AsyncClient", _SpyClient)
+    client = AedAdminClient("https://gw.lab:8443", "tok")
+    assert await client.endpoints() == []
+    assert captured.get("follow_redirects") is False
+    assert captured.get("trust_env") is False

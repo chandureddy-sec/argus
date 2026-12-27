@@ -46,7 +46,9 @@ class AedAdminClient:
             if self._http is not None:
                 r = await self._http.request(method, url, headers=self._headers(), json=json)
             else:
-                async with httpx.AsyncClient(timeout=self._timeout) as c:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout, follow_redirects=False, trust_env=False
+                ) as c:
                     r = await c.request(method, url, headers=self._headers(), json=json)
         except httpx.HTTPError as e:
             raise AedAdminError(str(e)) from e

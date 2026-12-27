@@ -335,8 +335,8 @@ export default function CodeQuality() {
 
                 {sourceKind === "current" && (
                   <p className="text-[13px] text-ink-muted">
-                    Pulls the latest scanned results from your connected SonarQube project (
-                    <code className="font-mono text-ink">{data?.projectKey ?? "unconfigured"}</code>). Upload a ZIP or give a Git URL to run Semgrep &amp; Trivy live on source files.
+                    Runs Semgrep &amp; Trivy live against the mounted Argus workspace and pulls the latest results from your connected SonarQube project (
+                    <code className="font-mono text-ink">{data?.projectKey ?? "unconfigured"}</code>).
                   </p>
                 )}
               </div>

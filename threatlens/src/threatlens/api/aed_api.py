@@ -15,7 +15,7 @@ import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from threatlens.aed_admin import AedAdminClient, AedAdminError
 from threatlens.auth import same_origin as _same_origin
@@ -64,8 +64,8 @@ async def endpoint_events(request: Request, agent_id: Annotated[str, Path(max_le
 
 class _MintBody(BaseModel):
     os: Literal["linux", "windows"]
-    name: str | None = None
-    group: str | None = None
+    name: str | None = Field(default=None, max_length=128)
+    group: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/enrollments")

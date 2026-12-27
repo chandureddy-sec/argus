@@ -371,7 +371,7 @@ TL_MISP_ALLOW_INTERNAL=false`}
               </p>
               <pre className="mt-3 overflow-x-auto rounded bg-canvas p-3 text-[12px] text-ink-muted">
 {`docker compose -f threatlens/docker-compose.misp.yml up -d
-# Then set TL_MISP_URL=http://misp-core
+# Then set TL_MISP_URL=http://misp-nginx:8080
 # and TL_MISP_ALLOW_INTERNAL=true`}
               </pre>
             </div>

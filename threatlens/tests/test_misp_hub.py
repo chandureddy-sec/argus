@@ -252,3 +252,47 @@ async def test_misp_tlp_filtering_pull_and_push() -> None:
         actions = list((await s.scalars(select(AuditLog.action))).all())
         assert "misp.pull" in actions
         assert "misp.push" in actions
+
+
+@pytest.mark.asyncio
+async def test_misp_handles_malformed_response_shapes() -> None:
+    from threatlens.api.misp import _shape_event
+
+    shaped = _shape_event({"id": "1", "attribute_count": "not-a-number", "Attribute": [{"id": "a"}]})
+    assert shaped["attributeCount"] == 1
+
+    sm = await _make_db()
+    app = create_app(
+        settings=Settings(
+            env="test",
+            misp_url="https://misp.example.org",
+            misp_api_key=SECRET_KEY,  # type: ignore[arg-type]
+        ),
+        checks={"db": _noop},
+        sessionmaker=sm,
+        limiter=MemoryRateLimiter(),
+    )
+
+    def bad_shapes(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/events/restSearch":
+            return httpx.Response(200, json={"response": {"error": "weird"}})
+        if req.url.path == "/attributes/restSearch":
+            return httpx.Response(200, json={"response": ["unexpected-list"]})
+        return httpx.Response(200, json=["list-root"])
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c,
+    ):
+        app.state.misp_transport = httpx.MockTransport(bad_shapes)
+        await c.post(
+            "/app/api/session",
+            json={"username": "viewer1", "password": "StrongPassword!123"},
+            headers=SAME,
+        )
+        assert (await c.get("/app/api/misp/events")).json() == {"items": [], "hiddenByTlp": 0}
+        assert (await c.get("/app/api/misp/search", params={"q": "example"})).json() == {
+            "items": [],
+            "hiddenByTlp": 0,
+        }
+        assert (await c.get("/app/api/misp/status")).json()["version"] is None

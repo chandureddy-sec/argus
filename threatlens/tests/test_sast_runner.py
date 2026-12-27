@@ -13,7 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from threatlens.api.app import create_app
 from threatlens.auth import MemoryRateLimiter
-from threatlens.sast.runner import RawFinding, SourceError, deduplicate, safe_extract_zip, validate_git_url
+from threatlens.sast.runner import (
+    RawFinding,
+    SourceError,
+    _fetch_sonarqube,
+    _norm_file,
+    _safe_subprocess_env,
+    deduplicate,
+    safe_extract_zip,
+    validate_git_url,
+)
 from threatlens.settings import Settings
 from threatlens.users import create_user
 
@@ -38,9 +47,69 @@ def test_safe_extract_zip_blocks_traversal_and_extracts_clean(tmp_path: Path) ->
         safe_extract_zip(_make_zip({"../evil.py": b"bad"}), tmp_path / "t1")
     with pytest.raises(SourceError, match="absolute"):
         safe_extract_zip(_make_zip({"/etc/passwd": b"bad"}), tmp_path / "t2")
-    n = safe_extract_zip(_make_zip({"app/main.py": b"print(1)\n"}), tmp_path / "t3")
+    n = safe_extract_zip(_make_zip({"./": b"", "app/main.py": b"print(1)\n"}), tmp_path / "t3")
     assert n == 1
     assert (tmp_path / "t3" / "app" / "main.py").is_file()
+
+
+def test_safe_extract_zip_tracks_streamed_bytes_across_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("threatlens.sast.runner.MAX_UNPACKED_BYTES", 100)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("a.txt", b"x" * 10)
+        zf.writestr("b.txt", b"y" * 10)
+
+    # Simulate spoofed headers (file_size=0) whose actual decompressed streams total 120 bytes > 100.
+    real_open = zipfile.ZipFile.open
+
+    def spoofed_open(self: zipfile.ZipFile, name: str | zipfile.ZipInfo, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        _ = (self, name, args, kwargs, real_open)
+        return io.BytesIO(b"z" * 60)
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", spoofed_open)
+    with pytest.raises(SourceError, match="stream exceeded"):
+        safe_extract_zip(buf.getvalue(), tmp_path / "bomb")
+
+
+def test_norm_file_preserves_dotfiles(tmp_path: Path) -> None:
+    assert _norm_file(f"{tmp_path.as_posix()}/.github/workflows/ci.yml", tmp_path) == (
+        ".github/workflows/ci.yml"
+    )
+    assert _norm_file("./.env.example") == ".env.example"
+    assert _norm_file("././src/app.py") == "src/app.py"
+
+
+def test_safe_subprocess_env_strips_app_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("TL_SECRET_KEY", "TL_DATABASE_URL", "TL_MISP_API_KEY", "TL_SONAR_TOKEN", "RECONX_API_TOKEN"):
+        monkeypatch.setenv(key, "super-secret-value")
+    env = _safe_subprocess_env(GIT_TERMINAL_PROMPT="0")
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    for key in ("TL_SECRET_KEY", "TL_DATABASE_URL", "TL_MISP_API_KEY", "TL_SONAR_TOKEN", "RECONX_API_TOKEN"):
+        assert key not in env
+
+
+async def test_fetch_sonarqube_validates_url_and_bad_json() -> None:
+    bad_url_settings = Settings(
+        secret_key="x" * 32,  # type: ignore[arg-type]
+        sonar_url="file:///etc/passwd",
+        sonar_project_key="argus",
+    )
+    findings, st = await _fetch_sonarqube(bad_url_settings)
+    assert findings == []
+    assert st.status == "failed"
+
+    ok_settings = Settings(
+        secret_key="x" * 32,  # type: ignore[arg-type]
+        sonar_url="http://sonarqube:9000",
+        sonar_project_key="argus",
+    )
+    html_transport = httpx.MockTransport(lambda _req: httpx.Response(200, text="<html>oops</html>"))
+    findings2, st2 = await _fetch_sonarqube(ok_settings, transport=html_transport)
+    assert findings2 == []
+    assert st2.status == "failed"
+    assert "JSON" in (st2.error or "")
 
 
 @pytest.mark.parametrize(

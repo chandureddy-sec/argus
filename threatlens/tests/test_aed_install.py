@@ -98,3 +98,13 @@ def test_install_command_writes_protected_config() -> None:
     assert "0600" in cmd or "0700" in cmd or "chmod 600" in cmd
     assert "sha256sum -c" in cmd
     assert re.search(r"\|\s*(sh|bash)\b", cmd) is None
+
+
+def test_install_command_shell_quotes_metacharacters() -> None:
+    cmd = linux_install_command(
+        advertise_url="https://10.0.0.5:8443",
+        token='tok$(id)"evil',  # noqa: S106
+        ca_fingerprint="ab" * 32,
+        agent_sha256="cd" * 32,
+    )
+    assert """'tok$(id)"evil'""" in cmd

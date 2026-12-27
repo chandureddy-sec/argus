@@ -28,7 +28,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import install
 from .certs import CA, CertError
@@ -40,9 +40,9 @@ from .redact import redact_event
 
 
 class EnrollRequest(BaseModel):
-    token: str
-    csr_pem: str
-    agent_id: str
+    token: str = Field(min_length=1, max_length=256)
+    csr_pem: str = Field(min_length=1, max_length=16384)
+    agent_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
 
 
 ENROLL_TTL_S = 900  # 15-minute single-use enrollment token
@@ -52,13 +52,13 @@ class EnrollMintRequest(BaseModel):
     """An admin's request to onboard an endpoint: which OS, optional label."""
 
     os: Literal["linux", "windows"]
-    name: str | None = None
-    group: str | None = None
+    name: str | None = Field(default=None, max_length=128)
+    group: str | None = Field(default=None, max_length=128)
 
 
 class HeartbeatRequest(BaseModel):
-    version: str = ""
-    agent_time: str | None = None
+    version: str = Field(default="", max_length=64)
+    agent_time: str | None = Field(default=None, max_length=64)
 
 
 class RateLimiter:
@@ -295,7 +295,11 @@ def build_gateway(
             payload = json.loads(body)
         except ValueError as e:
             raise HTTPException(status_code=400, detail="malformed JSON") from e
-        events = payload.get("events", []) if isinstance(payload, dict) else []
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="expected JSON object")
+        events = payload.get("events", [])
+        if not isinstance(events, list):
+            raise HTTPException(status_code=400, detail="events must be a list")
         if event_store is not None:
             now = datetime.now(UTC)
             affected: set[str] = set()

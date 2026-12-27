@@ -300,3 +300,20 @@ async def test_every_anonymous_connector_ingests(
     r = await collector(sm, mock_http(feed_handler()), tmp_path, Clock()).run(name)
     assert r.status == "success", r
     assert r.items_new > 0, r
+
+
+async def test_fail_backoff_does_not_overflow(sm: SM, mock_http: MakeHttp, tmp_path: Path) -> None:
+    clock = Clock()
+    c = collector(sm, mock_http(lambda _: httpx.Response(410)), tmp_path, clock)
+    await c.sync_sources()
+    async with sm() as s, s.begin():
+        src = await s.scalar(select(Source).where(Source.name == "urlhaus"))
+        assert src is not None
+        src.consecutive_failures = 40  # previously triggered OverflowError on 2 ** 39 * 5 min
+    r = await c.run("urlhaus", force=True)
+    assert r.status == "failed"
+    async with sm() as s:
+        src = await s.scalar(select(Source).where(Source.name == "urlhaus"))
+    assert src is not None
+    assert src.consecutive_failures == 41
+    assert src.next_run_at is not None

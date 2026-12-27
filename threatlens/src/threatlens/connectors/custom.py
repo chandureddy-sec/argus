@@ -362,7 +362,9 @@ async def fetch_misp(
             doc = json.loads(res.body)
         except ValueError as e:
             raise SchemaDriftError(f"MISP: not JSON ({e})") from e
-        got = ((doc.get("response") or {}).get("Attribute") or []) if isinstance(doc, dict) else []
+        resp_obj = doc.get("response") if isinstance(doc, dict) else None
+        raw_got = resp_obj.get("Attribute") if isinstance(resp_obj, dict) else None
+        got = raw_got if isinstance(raw_got, list) else []
         attrs += got
         if len(got) < MISP_PAGE:
             break

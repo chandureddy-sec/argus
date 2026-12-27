@@ -629,8 +629,10 @@ class Collector:
             src.last_run_at = now
             src.last_error = summary.error
             # Back off on repeated failures, never past the normal interval
-            # and never faster than the source allows.
-            backoff = min(interval, timedelta(minutes=5) * 2 ** (failures - 1))
+            # and never faster than the source allows. Cap exponent so high
+            # failure counts cannot overflow datetime.timedelta.
+            exp = min(max(failures - 1, 0), 20)
+            backoff = min(interval, timedelta(minutes=5) * (2**exp))
             src.next_run_at = now + max(backoff, min_interval)
             s.add(self._run_row(source_id, summary, now, raw_id))
 

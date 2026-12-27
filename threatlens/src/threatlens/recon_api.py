@@ -227,7 +227,10 @@ async def report_download(
     await _me(request)
     if fmt not in DOWNLOADS:
         raise HTTPException(400, f"format must be one of {', '.join(DOWNLOADS)}")
-    r = await _engine(request).get(ref_path(_ref(ref), "download"), {"format": fmt})
+    try:
+        r = await _engine(request).get(ref_path(_ref(ref), "download"), {"format": fmt})
+    except EngineError as e:
+        raise _fail(e) from None
     if r.status_code != 200:
         raise HTTPException(404, "report not ready")
     base = ref.removeprefix("job:").removesuffix(".json")
@@ -253,7 +256,12 @@ async def compare(request: Request, a: Ref, b: Ref) -> Any:
 @router.get("/worldmap")
 async def worldmap(request: Request) -> Response:
     await _me(request)
-    r = await _engine(request).get("/api/worldmap")
+    try:
+        r = await _engine(request).get("/api/worldmap")
+    except EngineError as e:
+        raise _fail(e) from None
+    if r.status_code != 200:
+        raise HTTPException(502, "worldmap unavailable")
     return Response(r.text, media_type="text/plain", headers={"Cache-Control": "max-age=86400"})
 
 
