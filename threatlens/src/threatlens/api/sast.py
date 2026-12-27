@@ -38,9 +38,7 @@ async def run_scan(
         if len(zip_bytes) > MAX_ZIP_BYTES:
             raise HTTPException(413, "ZIP archive exceeds 25 MB limit")
 
-    sonar_transport: httpx.AsyncBaseTransport | None = getattr(
-        request.app.state, "sonar_transport", None
-    )
+    sonar_transport: httpx.AsyncBaseTransport | None = getattr(request.app.state, "sonar_transport", None)
     try:
         report = await run_unified_scan(
             source_kind=source_kind,

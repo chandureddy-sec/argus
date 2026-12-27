@@ -303,7 +303,7 @@ def _clone_repo(git_url: str, dest: Path) -> None:
         str(dest),
     ]
     try:
-        proc = subprocess.run(  # noqa: S603  # fixed argv, validated https URL, shell=False
+        proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -367,7 +367,7 @@ def _run_semgrep(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         "HOME": tmp_root,
     }
     try:
-        proc = subprocess.run(  # noqa: S603  # fixed argv, shell=False
+        proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -457,7 +457,7 @@ def _run_trivy(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
         "TRIVY_NO_PROGRESS": "true",
     }
     try:
-        proc = subprocess.run(  # noqa: S603  # fixed argv, shell=False
+        proc = subprocess.run(  # noqa: S603  # nosec B603
             cmd,
             capture_output=True,
             text=True,

@@ -146,6 +146,17 @@ async def evaluate_alerts(ctx: dict[str, Any]) -> dict[str, int]:
     return res
 
 
+async def evaluate_correlation(ctx: dict[str, Any]) -> dict[str, int]:
+    """Run built-in sliding-window OCSF correlation rules every 5 minutes (Phase 3.3)."""
+    from threatlens.api.siem_app import BUILTIN_CORRELATION_RULES, run_and_persist_correlation
+
+    collector = ctx["collector"]
+    hits, persisted = await run_and_persist_correlation(collector.sm, hours=2, persist=True)
+    if persisted:
+        log.info("siem.correlated", hits=len(hits), persisted=persisted)
+    return {"rules": len(BUILTIN_CORRELATION_RULES), "hits": len(hits), "persisted": persisted}
+
+
 async def build_retro_hunts(ctx: dict[str, Any]) -> dict[str, Any]:
     """Query packs for new high-priority indicators, to run over historical logs (ADR 0020)."""
     from threatlens.detect import retro
@@ -226,6 +237,7 @@ class WorkerSettings:
         func(import_recon_reports, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(push_integrations, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(evaluate_alerts, keep_result=0, timeout=COLLECT_TIMEOUT_S),
+        func(evaluate_correlation, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(build_retro_hunts, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(build_products, keep_result=0, timeout=COLLECT_TIMEOUT_S),
         func(scan_lookalikes, keep_result=0, timeout=COLLECT_TIMEOUT_S),
@@ -240,6 +252,7 @@ class WorkerSettings:
         cron(import_recon_reports, minute=set(range(3, 60, 10)), unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(push_integrations, minute=set(range(1, 60, 5)), unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(evaluate_alerts, minute=set(range(2, 60, 5)), unique=True, timeout=COLLECT_TIMEOUT_S),
+        cron(evaluate_correlation, minute=set(range(0, 60, 5)), unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(build_retro_hunts, minute={4, 19, 34, 49}, unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(build_products, hour=6, minute=5, unique=True, timeout=COLLECT_TIMEOUT_S),
         cron(scan_lookalikes, hour=4, minute=23, unique=True, timeout=COLLECT_TIMEOUT_S),

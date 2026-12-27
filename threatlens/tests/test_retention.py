@@ -28,9 +28,7 @@ def test_rawstore_delete_blocks_traversal(tmp_path: Path) -> None:
     assert store.delete(ref) is False
 
 
-async def test_purge_expired_respects_ttl_shared_blobs_and_audit(
-    sm: SM, tmp_path: Path
-) -> None:
+async def test_purge_expired_respects_ttl_shared_blobs_and_audit(sm: SM, tmp_path: Path) -> None:
     now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
     old = now - timedelta(days=120)
     fresh = now - timedelta(days=5)
@@ -39,6 +37,7 @@ async def test_purge_expired_respects_ttl_shared_blobs_and_audit(
     sha_shared, ref_shared = store.put("feodo", b"shared-body")
 
     async with sm() as s, s.begin():
+
         def _src(name: str) -> Source:
             return Source(
                 name=name,

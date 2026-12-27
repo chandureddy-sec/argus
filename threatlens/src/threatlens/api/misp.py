@@ -273,9 +273,7 @@ async def get_event(request: Request, event_id: int) -> dict[str, Any]:
     shaped = _shape_event(ev, include_attrs=True)
     if not tlp_rules.may_read(me.clearance, shaped["tlp"]):
         raise HTTPException(404, "MISP event not found")
-    shaped["attributes"] = [
-        a for a in shaped["attributes"] if tlp_rules.may_read(me.clearance, a["tlp"])
-    ]
+    shaped["attributes"] = [a for a in shaped["attributes"] if tlp_rules.may_read(me.clearance, a["tlp"])]
     return shaped
 
 

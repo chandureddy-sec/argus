@@ -3,6 +3,17 @@
 **Starting State:** branch `style/ui-premium` @ `32130ca` (existing ReconX + ThreatLens + React SPA platform; **not** greenfield).  
 **Related Specs:** `docs/AUDIT_AND_GAP_REPORT.md`, `docs/architecture/CONSTRAINTS.md`, `docs/architecture/DESIGN.md`, `docs/planning/wazuh-parity-plan.md`.
 
+### Phase Completion Status (2026-12-27, branch `style/ui-premium`)
+
+| Phase | Status | Notes |
+|---|---|---|
+| **Phase 0** — Config, Auth & Baseline | **Complete** | ReconX token auth + `/healthz`, internal Docker network, Redis `--requirepass`, `arq` JSON serializer, fail-closed `prod` startup secrets, synced `.env.example`, CI hygiene (`--metrics=off` on Python & Go Semgrep, `go vet`, `npm run typecheck`, Trivy on both images). |
+| **Phase 1** — Schema, Normalization & Ingestion | **Complete** *(Wazuh agent deferred)* | Retention TTL purge (`rawstore` + DB rows), Alembic `0016_ocsf_and_dlq.py`, authenticated HTTP/JSON + Syslog RFC 5424/3164 ingest & DLQ, Postgres integration tests (`TL_INTEGRATION=1`). Endpoint agent daemon remains explicitly deferred per user instruction. |
+| **Phase 2** — Threat Intel Hardening | **Complete** | Shared Go SSRF guard (`internal/netguard`), bounded alert retry (`alerts.retry_failed`, up to 3 attempts) + failure-safe SIEM cursor, IOC revocation exports (`false_positive`/`expired`/`revoked`), in-app MISP v3.0 hub + optional self-hosted stack. |
+| **Phase 3** — Detection & Correlation | **Complete** | Positive/negative fixture corpus for Sigma (all 7 families + Splunk/KQL/Lucene), Suricata, YARA, and Wazuh (`tests/test_detection_fixtures.py`); scheduled 5-min OCSF sliding-window correlation (`worker.evaluate_correlation`); rule provenance/TP-FP stats & audited suppressions (`/api/v1/detections/{stats,suppressions,suppress}`). |
+| **Phase 4** — SOC UI/UX & Visualization | **Complete** *(ECharts/Cytoscape optional)* | Obsidian Slate & Emerald WCAG AA+ tokens, `tabular-nums`, route-level `React.lazy` (`202 kB` gzipped main chunk), `VirtualTriage` windowing for 4,000+ rows, compact density + `j`/`k`/`p`/`Enter`/`Escape`/`/` triage, 1-click `JourneyDrawer` enrichment/evidence pivot, upgraded `web/e2e/smoke.mjs` with optional authenticated + contrast checks. |
+| **Phase 5** — Verification, Self-Pentest & CI Gates | **Complete** *(live Docker loadtest pending daemon)* | `ruff`, `mypy`, `bandit`, `pytest`, `go vet`/`go test`, `npm run typecheck`/`build`/`audit`, `semgrep --metrics=off`, `trivy fs`, and `gitleaks` verified; live Compose/Playwright/Postgres runs require Docker Desktop running. |
+
 Every phase must land as small, incremental, test-backed PRs preserving existing API contracts and user data.
 
 ---

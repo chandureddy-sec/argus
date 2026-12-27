@@ -94,8 +94,7 @@ async def list_events(
 
     async with _sm(request)() as s:
         total = int(
-            await s.scalar(select(func.count()).select_from(OcsfEvent).where(OcsfEvent.tlp.in_(allowed)))
-            or 0
+            await s.scalar(select(func.count()).select_from(OcsfEvent).where(OcsfEvent.tlp.in_(allowed))) or 0
         )
         high_crit = int(
             await s.scalar(
@@ -108,9 +107,7 @@ async def list_events(
         dlq_open = 0
         if me.can("analyst"):
             dlq_open = int(
-                await s.scalar(
-                    select(func.count()).select_from(IngestDlq).where(IngestDlq.status == "open")
-                )
+                await s.scalar(select(func.count()).select_from(IngestDlq).where(IngestDlq.status == "open"))
                 or 0
             )
         rows = (
@@ -157,9 +154,7 @@ async def list_dlq(
     async with _sm(request)() as s:
         rows = (
             await s.scalars(
-                select(IngestDlq)
-                .order_by(IngestDlq.received_at.desc(), IngestDlq.id.desc())
-                .limit(limit)
+                select(IngestDlq).order_by(IngestDlq.received_at.desc(), IngestDlq.id.desc()).limit(limit)
             )
         ).all()
     return {
@@ -202,22 +197,19 @@ async def post_ingest(body: IngestIn, request: Request) -> dict[str, int]:
     }
 
 
-@router.post("/correlate")
-async def run_correlate(body: CorrelateIn, request: Request) -> dict[str, Any]:
-    """Run built-in sliding-window correlation rules over recent OCSF events."""
-    same_origin(request)
-    me = await _me(request)
-    if not me.can("analyst"):
-        raise HTTPException(403, "analyst role required")
+async def run_and_persist_correlation(
+    sm: Any,
+    *,
+    hours: int = 24,
+    persist: bool = True,
+) -> tuple[list[Any], int]:
+    """Evaluate built-in sliding-window correlation rules and optionally persist deduplicated alerts."""
     now = datetime.now(UTC)
-    since = now - timedelta(hours=body.hours)
-    hits = await evaluate_store(_sm(request), BUILTIN_CORRELATION_RULES, since=since, now=now)
-    # Filter correlated alerts by caller TLP clearance.
-    visible = [h for h in hits if tlp_rules.may_read(me.clearance, h.tlp)]
-
+    since = now - timedelta(hours=hours)
+    hits = await evaluate_store(sm, BUILTIN_CORRELATION_RULES, since=since, now=now)
     persisted = 0
-    if body.persist and hits:
-        async with _sm(request)() as s, s.begin():
+    if persist and hits:
+        async with sm() as s, s.begin():
             rule = await s.scalar(select(AlertRule).where(AlertRule.name == "siem-correlation"))
             if rule is None:
                 rule = AlertRule(
@@ -257,7 +249,19 @@ async def run_correlate(body: CorrelateIn, request: Request) -> dict[str, Any]:
                 res = await s.execute(stmt)
                 if isinstance(res, CursorResult) and (res.rowcount or 0) > 0:
                     persisted += 1
+    return hits, persisted
 
+
+@router.post("/correlate")
+async def run_correlate(body: CorrelateIn, request: Request) -> dict[str, Any]:
+    """Run built-in sliding-window correlation rules over recent OCSF events."""
+    same_origin(request)
+    me = await _me(request)
+    if not me.can("analyst"):
+        raise HTTPException(403, "analyst role required")
+    hits, persisted = await run_and_persist_correlation(_sm(request), hours=body.hours, persist=body.persist)
+    # Filter correlated alerts by caller TLP clearance.
+    visible = [h for h in hits if tlp_rules.may_read(me.clearance, h.tlp)]
     return {
         "rulesChecked": len(BUILTIN_CORRELATION_RULES),
         "windowHours": body.hours,

@@ -2,6 +2,7 @@ import { Activity, AlertTriangle, Play, RefreshCw, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Empty, Failed, Skeleton } from "../components/states";
 import { Card, CardHead } from "../components/ui";
+import VirtualTriage from "../components/VirtualTriage";
 import { get, post, useApi, type Me } from "../lib/api";
 import { usePage } from "../lib/page";
 
@@ -107,6 +108,8 @@ export default function Events({ me }: { me?: Me }) {
   const canEdit = me?.role === "analyst" || me?.role === "admin";
   const [tab, setTab] = useState<Tab>("events");
   const [selected, setSelected] = useState<SiemEvent | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
   const [hits, setHits] = useState<CorrelationHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>();
@@ -124,6 +127,29 @@ export default function Events({ me }: { me?: Me }) {
     if (tab === "dlq" && canEdit) loadDlq();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, canEdit]);
+
+  useEffect(() => {
+    if (tab !== "events") return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT";
+      const items = data?.items ?? [];
+      if (typing || !items.length) return;
+      if (e.key === "j") {
+        setActiveIdx((i) => Math.min(items.length - 1, i + 1));
+      } else if (e.key === "k") {
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "Enter" && activeIdx >= 0 && items[activeIdx]) {
+        const ev = items[activeIdx];
+        setSelected((cur) => (cur?.id === ev.id ? null : ev));
+      } else if (e.key === "Escape") {
+        setSelected(null);
+        setActiveIdx(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab, data, activeIdx]);
 
   const runCorrelation = async () => {
     setBusy(true);
@@ -179,6 +205,9 @@ export default function Events({ me }: { me?: Me }) {
               Run correlation
             </button>
           )}
+          <button type="button" className="btn-ghost h-8 px-2.5 text-[12px]" onClick={() => setCompact((v) => !v)}>
+            {compact ? "Comfy" : "Compact"}
+          </button>
           <button type="button" className="btn-ghost h-8 gap-1.5 text-[13px]" onClick={reload} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -245,43 +274,88 @@ export default function Events({ me }: { me?: Me }) {
           )}
           {data && (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-[13px]">
-                <thead className="thead-sticky">
-                  <tr className="border-b border-line text-[11.5px] uppercase tracking-wide text-ink-muted">
-                    <th className="py-2.5 pl-5">Severity</th>
-                    <th className="py-2.5">Time (UTC)</th>
-                    <th className="py-2.5">Class</th>
-                    <th className="py-2.5">Source</th>
-                    <th className="py-2.5">Message</th>
-                    <th className="py-2.5 pr-5">TLP</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((ev) => {
-                    const [sevLabel, sevCls] = SEV_MAP[ev.severityId] ?? SEV_MAP[0];
-                    return (
-                      <tr
-                        key={ev.id}
-                        onClick={() => setSelected(selected?.id === ev.id ? null : ev)}
-                        className={`cursor-pointer border-b border-line/70 odd:bg-zebra hover:bg-row-hover ${
-                          selected?.id === ev.id ? "bg-tint" : ""
-                        }`}
-                      >
-                        <td className="py-2.5 pl-5">
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${sevCls}`}>{sevLabel}</span>
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 font-mono text-[12px] text-ink-muted tabular-nums">
-                          {ev.eventTs.replace("T", " ").slice(0, 19)}Z
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 text-ink">{CLASS_LABEL[ev.classUid] ?? `Class ${ev.classUid}`}</td>
-                        <td className="py-2.5 font-mono text-[12px] text-ink-muted">{ev.source}</td>
-                        <td className="py-2.5 pr-4 text-ink">{ev.message || "–"}</td>
-                        <td className="py-2.5 pr-5 text-[12px] text-ink-muted">{ev.tlp}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              {data.items.length > 80 ? (
+                <div className="min-w-[760px]">
+                  <div className="grid grid-cols-[88px_168px_136px_120px_1fr_110px] border-b border-line bg-card-2/50 px-5 py-2.5 text-[11.5px] font-semibold uppercase tracking-wide text-ink-muted">
+                    <span>Severity</span>
+                    <span>Time (UTC)</span>
+                    <span>Class</span>
+                    <span>Source</span>
+                    <span>Message</span>
+                    <span>TLP</span>
+                  </div>
+                  <VirtualTriage
+                    items={data.items}
+                    rowHeight={compact ? 36 : 44}
+                    height={560}
+                    getKey={(ev) => ev.id}
+                    renderRow={(ev, idx) => {
+                      const [sevLabel, sevCls] = SEV_MAP[ev.severityId] ?? SEV_MAP[0];
+                      const active = selected?.id === ev.id || activeIdx === idx;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveIdx(idx);
+                            setSelected(selected?.id === ev.id ? null : ev);
+                          }}
+                          className={`grid h-full w-full grid-cols-[88px_168px_136px_120px_1fr_110px] items-center px-5 text-left text-[13px] transition-colors hover:bg-row-hover ${active ? "bg-tint" : idx % 2 ? "bg-zebra" : ""}`}
+                        >
+                          <span>
+                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${sevCls}`}>{sevLabel}</span>
+                          </span>
+                          <span className="font-mono text-[12px] text-ink-muted tabular-nums">{ev.eventTs.replace("T", " ").slice(0, 19)}Z</span>
+                          <span className="truncate pr-2 text-ink">{CLASS_LABEL[ev.classUid] ?? `Class ${ev.classUid}`}</span>
+                          <span className="truncate pr-2 font-mono text-[12px] text-ink-muted">{ev.source}</span>
+                          <span className="truncate pr-3 text-ink">{ev.message || "–"}</span>
+                          <span className="truncate text-[12px] text-ink-muted">{ev.tlp}</span>
+                        </button>
+                      );
+                    }}
+                  />
+                </div>
+              ) : (
+                <table className="w-full min-w-[760px] text-left text-[13px]">
+                  <thead className="thead-sticky">
+                    <tr className="border-b border-line text-[11.5px] uppercase tracking-wide text-ink-muted">
+                      <th className="py-2.5 pl-5">Severity</th>
+                      <th className="py-2.5">Time (UTC)</th>
+                      <th className="py-2.5">Class</th>
+                      <th className="py-2.5">Source</th>
+                      <th className="py-2.5">Message</th>
+                      <th className="py-2.5 pr-5">TLP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((ev, idx) => {
+                      const [sevLabel, sevCls] = SEV_MAP[ev.severityId] ?? SEV_MAP[0];
+                      const active = selected?.id === ev.id || activeIdx === idx;
+                      const pad = compact ? "py-1.5" : "py-2.5";
+                      return (
+                        <tr
+                          key={ev.id}
+                          onClick={() => {
+                            setActiveIdx(idx);
+                            setSelected(selected?.id === ev.id ? null : ev);
+                          }}
+                          className={`cursor-pointer border-b border-line/70 odd:bg-zebra hover:bg-row-hover ${active ? "bg-tint" : ""}`}
+                        >
+                          <td className={`${pad} pl-5`}>
+                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${sevCls}`}>{sevLabel}</span>
+                          </td>
+                          <td className={`whitespace-nowrap ${pad} font-mono text-[12px] text-ink-muted tabular-nums`}>
+                            {ev.eventTs.replace("T", " ").slice(0, 19)}Z
+                          </td>
+                          <td className={`whitespace-nowrap ${pad} text-ink`}>{CLASS_LABEL[ev.classUid] ?? `Class ${ev.classUid}`}</td>
+                          <td className={`${pad} font-mono text-[12px] text-ink-muted`}>{ev.source}</td>
+                          <td className={`${pad} pr-4 text-ink`}>{ev.message || "–"}</td>
+                          <td className={`${pad} pr-5 text-[12px] text-ink-muted`}>{ev.tlp}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
               {!data.items.length && (
                 <Empty>
                   No OCSF events ingested yet.{canEdit ? " Open the Ingest JSON tab to test with sample telemetry." : ""}

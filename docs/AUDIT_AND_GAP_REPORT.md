@@ -1,6 +1,7 @@
 # Argus — Audit & Gap Report
 
 **Baseline:** branch `style/ui-premium` @ `32130ca` (2026-12-22) · read-only onboarding audit (no app code modified).  
+**Updated:** 2026-12-27 — Phases 0–5 security hardening, OCSF/DLQ, Go SSRF guard, alert retry, detection fixture corpus & rule provenance, scheduled correlation, unified SAST Studio (Semgrep/Trivy/SonarQube), in-app MISP v3.0 hub, SOC UI virtualization/triage, and CI hygiene landed on `style/ui-premium` (see `docs/architecture/SPEC.md` status table; Wazuh Parity Phase 1 endpoint agent remains deferred).  
 **Related prior docs:** `docs/audits/ARGUS_TECHNICAL_AUDIT.md` (2026-11-18, branch `feat/ws11-10-observability`), `docs/planning/wazuh-parity-plan.md` (0/300 points built).  
 **Note on fixes already landed in `32130ca`:** collector exception backoff (`F-04`), unchanged/304 `last_seen` refresh (`F-05`), and deterministic injectable clock expiry (`F-15`) are **fixed** on this branch (`threatlens/src/threatlens/collect.py`, `jobs.py`, `tests/test_feedback.py`).
 

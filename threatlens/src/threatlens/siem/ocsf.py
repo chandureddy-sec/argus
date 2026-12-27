@@ -155,9 +155,7 @@ def normalize_event(
     if tlp not in tlp_rules.LEVELS:
         raise NormalizeError("invalid_tlp", f"unknown TLP marking {tlp!r}")
     if not tlp_rules.may_read(clearance, tlp):
-        raise NormalizeError(
-            "tlp_clearance_exceeded", f"caller clearance {clearance} cannot ingest {tlp}"
-        )
+        raise NormalizeError("tlp_clearance_exceeded", f"caller clearance {clearance} cannot ingest {tlp}")
 
     sha = hashlib.sha256(raw_bytes).hexdigest()
     provided_uid = raw.get("event_uid")
@@ -264,9 +262,7 @@ async def ingest_batch(
     async with sm() as s, s.begin():
         for row in accepted_rows:
             stmt = (
-                upsert_insert(s, OcsfEvent)
-                .values(**row)
-                .on_conflict_do_nothing(index_elements=["event_uid"])
+                upsert_insert(s, OcsfEvent).values(**row).on_conflict_do_nothing(index_elements=["event_uid"])
             )
             res = await s.execute(stmt)
             if isinstance(res, CursorResult) and (res.rowcount or 0) > 0:

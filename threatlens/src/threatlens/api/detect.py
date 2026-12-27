@@ -21,14 +21,23 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from threatlens import tlp as tlp_rules
 from threatlens.api.v1 import Analyst, Viewer, _app_settings, _sm
 from threatlens.detect import attack, hunts, retro
 from threatlens.detect import rules as gen
 from threatlens.kb import graph
-from threatlens.models import AuditLog, DetectionRule, Entity, Indicator, RetroHunt
+from threatlens.models import (
+    AlertEvent,
+    AlertRule,
+    AllowlistEntry,
+    AuditLog,
+    DetectionRule,
+    Entity,
+    Indicator,
+    RetroHunt,
+)
 from threatlens.models import Observable as ObsRow
 
 router = APIRouter(prefix="/api/v1/detections", tags=["detections"])
@@ -257,3 +266,142 @@ async def retro_packs(who: Viewer, request: Request) -> list[dict[str, Any]]:
 async def retro_run(who: Analyst, request: Request) -> dict[str, Any]:
     pack_id = await retro.build(_sm(request), _app_settings(request))
     return {"created": pack_id}
+
+
+# ── rule provenance, hit rates & analyst suppressions (Phase 3.4) ────────────
+
+
+class SuppressIn(BaseModel):
+    kind: Literal["domain", "cidr"]
+    value: str = Field(min_length=2, max_length=255)
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.get("/stats")
+async def stats(who: Viewer, request: Request) -> dict[str, Any]:
+    """Detection rule provenance, alert hit counts, and analyst TP/FP verdict stats."""
+    vis_tlp = list(tlp_rules.readable(who.clearance))
+    async with _sm(request)() as s:
+        origin_rows = (
+            await s.execute(select(DetectionRule.origin, func.count()).group_by(DetectionRule.origin))
+        ).all()
+        by_origin = {str(o): int(c) for o, c in origin_rows}
+
+        verdict_rows = (
+            await s.execute(
+                select(Indicator.analyst_verdict, func.count())
+                .where(Indicator.tlp.in_(vis_tlp), Indicator.analyst_verdict.is_not(None))
+                .group_by(Indicator.analyst_verdict)
+            )
+        ).all()
+        verdicts = {str(v): int(c) for v, c in verdict_rows}
+
+        hit_rows = (
+            await s.execute(
+                select(AlertRule.name, func.count(AlertEvent.id))
+                .join(AlertEvent, AlertEvent.rule_id == AlertRule.id)
+                .where(AlertEvent.tlp.in_(vis_tlp))
+                .group_by(AlertRule.name)
+                .order_by(func.count(AlertEvent.id).desc())
+            )
+        ).all()
+        hits_by_rule = [{"rule": str(name), "hits": int(cnt)} for name, cnt in hit_rows]
+
+        suppressed_count = int(
+            await s.scalar(
+                select(func.count())
+                .select_from(AllowlistEntry)
+                .where(AllowlistEntry.origin == "detection_suppress")
+            )
+            or 0
+        )
+
+    tp = verdicts.get("tp", 0)
+    fp = verdicts.get("fp", 0)
+    total_v = tp + fp
+    return {
+        "inventory": by_origin,
+        "verdicts": {
+            "truePositive": tp,
+            "falsePositive": fp,
+            "falsePositiveRate": round(fp / total_v, 4) if total_v else 0.0,
+        },
+        "alertHits": hits_by_rule,
+        "suppressions": suppressed_count,
+    }
+
+
+@router.get("/suppressions")
+async def list_suppressions(who: Viewer, request: Request) -> list[dict[str, Any]]:
+    async with _sm(request)() as s:
+        rows = (
+            await s.scalars(
+                select(AllowlistEntry)
+                .where(AllowlistEntry.origin == "detection_suppress")
+                .order_by(AllowlistEntry.created_at.desc())
+            )
+        ).all()
+    return [
+        {
+            "id": r.id,
+            "kind": r.kind,
+            "value": r.value,
+            "reason": r.reason,
+            "createdBy": r.created_by,
+            "createdAt": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/suppress", status_code=201)
+async def add_suppression(who: Analyst, request: Request, body: SuppressIn) -> dict[str, Any]:
+    val = body.value.strip().lower()
+    async with _sm(request)() as s, s.begin():
+        existing = await s.scalar(
+            select(AllowlistEntry).where(
+                AllowlistEntry.kind == body.kind,
+                AllowlistEntry.value == val,
+                AllowlistEntry.origin == "detection_suppress",
+            )
+        )
+        if existing is not None:
+            raise HTTPException(409, "suppression rule already exists")
+        row = AllowlistEntry(
+            kind=body.kind,
+            value=val,
+            effect="suppress",
+            reason=body.reason.strip(),
+            origin="detection_suppress",
+            created_by=who.name[:100],
+        )
+        s.add(row)
+        await s.flush()
+        s.add(
+            AuditLog(
+                actor=who.name[:100],
+                action="detections.suppress",
+                target=f"suppression:{row.id}",
+                details={"kind": row.kind, "value": row.value, "reason": row.reason},
+            )
+        )
+        return {"id": row.id, "kind": row.kind, "value": row.value, "reason": row.reason}
+
+
+@router.delete("/suppress/{ident}", status_code=204)
+async def delete_suppression(who: Analyst, request: Request, ident: int) -> Response:
+    async with _sm(request)() as s, s.begin():
+        row = await s.get(AllowlistEntry, ident)
+        if row is None or row.origin != "detection_suppress":
+            raise HTTPException(404, "no such suppression rule")
+        val = row.value
+        await s.delete(row)
+        s.add(
+            AuditLog(
+                actor=who.name[:100],
+                action="detections.unsuppress",
+                target=f"suppression:{ident}",
+                details={"value": val},
+            )
+        )
+    return Response(status_code=204)

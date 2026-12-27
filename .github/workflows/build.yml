@@ -32,6 +32,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Semgrep (Go + secrets, metrics off)
+        if: runner.os == 'Linux' && matrix.goarch == 'amd64'
+        run: pipx run semgrep scan --metrics=off --config p/golang --config p/secrets --error cmd internal pkg
+
       - name: Run Tests
         run: go test -race -v ./...
 

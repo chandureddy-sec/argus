@@ -30,11 +30,13 @@ def test_worker_settings_schedule_heartbeat() -> None:
         "cron:heartbeat",
         "cron:enqueue_due",
         "cron:refresh_allowlist",
+        "cron:purge_retention",  # retention TTL cleanup (Phase 1.1)
         "cron:daily_scoring",
         "cron:enrich_backlog",
         "cron:import_recon_reports",  # saved monitor runs become assets (ADR 0014)
         "cron:push_integrations",  # SIEM/TIP pushes (ADR 0019)
         "cron:evaluate_alerts",  # alert rules (ADR 0019)
+        "cron:evaluate_correlation",  # sliding-window OCSF correlation (Phase 3.3)
         "cron:build_retro_hunts",  # retro-hunt packs (ADR 0020)
         "cron:build_products",  # intelligence products (ADR 0021)
         "cron:scan_lookalikes",  # lookalike domains (ADR 0021)

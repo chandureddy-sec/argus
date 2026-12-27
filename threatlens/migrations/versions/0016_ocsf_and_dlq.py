@@ -40,9 +40,7 @@ def upgrade() -> None:
         sa.Column("raw_ref", sa.Text(), nullable=True),
         sa.Column("raw_sha256", sa.String(length=64), nullable=False),
         sa.CheckConstraint("class_uid > 0", name=op.f("ck_ocsf_events_class_uid_pos")),
-        sa.CheckConstraint(
-            "category_uid BETWEEN 1 AND 8", name=op.f("ck_ocsf_events_category_uid_range")
-        ),
+        sa.CheckConstraint("category_uid BETWEEN 1 AND 8", name=op.f("ck_ocsf_events_category_uid_range")),
         sa.CheckConstraint("severity_id BETWEEN 0 AND 6", name=op.f("ck_ocsf_events_severity_id_range")),
         sa.CheckConstraint(_TLP, name=op.f("ck_ocsf_events_tlp")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ocsf_events")),
@@ -67,9 +65,7 @@ def upgrade() -> None:
         sa.Column("retry_count", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.CheckConstraint("retry_count >= 0", name=op.f("ck_ingest_dlq_retry_non_neg")),
-        sa.CheckConstraint(
-            "status IN ('open','replayed','discarded')", name=op.f("ck_ingest_dlq_status")
-        ),
+        sa.CheckConstraint("status IN ('open','replayed','discarded')", name=op.f("ck_ingest_dlq_status")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ingest_dlq")),
     )
     op.create_index("ix_ingest_dlq_source_received", "ingest_dlq", ["source", "received_at"])

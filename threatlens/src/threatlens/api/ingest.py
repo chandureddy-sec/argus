@@ -116,10 +116,7 @@ async def post_syslog(
     principal: Analyst,
 ) -> IngestResultOut:
     """Parse RFC 5424/3164 syslog lines into OCSF events; bad lines route to the DLQ."""
-    parsed = [
-        parse_syslog_line(line, default_source=body.source, tlp=body.tlp)
-        for line in body.lines
-    ]
+    parsed = [parse_syslog_line(line, default_source=body.source, tlp=body.tlp) for line in body.lines]
     res = await ingest_batch(
         _sm(request),
         parsed,

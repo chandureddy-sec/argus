@@ -60,6 +60,7 @@ from threatlens.settings import Settings
 from threatlens.share import integrations, sinks
 
 PER_RUN = 200
+MAX_ALERT_RETRIES = 3
 DEFAULT_MIN = {"score": 80.0, "pir": 30.0, "environment": 60.0}
 
 
@@ -446,7 +447,128 @@ async def evaluate(sm: async_sessionmaker[AsyncSession], settings: Settings) -> 
             d, h = await deliver(sm, settings, rule.id, new_events)
             delivered += d
             held += h
+    retried_sent, retried_held = await retry_failed(sm, settings)
+    delivered += retried_sent
+    held += retried_held
     return {"rules": len(rules), "raised": raised, "delivered": delivered, "held": held}
+
+
+def _failure_attempts(status: str) -> int | None:
+    """Return prior attempt count for retryable 'failed...' statuses, else None."""
+    if not isinstance(status, str) or not status.startswith("failed"):
+        return None
+    if status.startswith("failed (") and "/" in status:
+        head = status[len("failed (") :].split("/", 1)[0]
+        if head.isdigit():
+            return int(head)
+    return 1
+
+
+async def retry_failed(
+    sm: async_sessionmaker[AsyncSession], settings: Settings, *, max_age_hours: int = 24
+) -> tuple[int, int]:
+    """Retry transiently failed alert deliveries up to ``MAX_ALERT_RETRIES`` attempts."""
+    cutoff = utcnow() - timedelta(hours=max_age_hours)
+    async with sm() as s:
+        events = (
+            await s.scalars(
+                select(AlertEvent)
+                .where(AlertEvent.created_at >= cutoff)
+                .order_by(AlertEvent.id)
+                .limit(PER_RUN)
+            )
+        ).all()
+        pending: list[tuple[int, int, str, list[str], str | None, str, dict[str, int]]] = []
+        rule_ids: set[int] = set()
+        ch_ids: set[int] = set()
+        for e in events:
+            retry_map: dict[str, int] = {}
+            for ch_key, st in (e.delivered or {}).items():
+                if not ch_key.isdigit():
+                    continue
+                attempts = _failure_attempts(str(st))
+                if attempts is not None and attempts < MAX_ALERT_RETRIES:
+                    retry_map[ch_key] = attempts
+                    ch_ids.add(int(ch_key))
+            if retry_map:
+                rule_ids.add(e.rule_id)
+                pending.append(
+                    (
+                        e.id,
+                        e.rule_id,
+                        e.title,
+                        list((e.body or {}).get("lines") or []),
+                        (e.body or {}).get("link"),
+                        e.tlp,
+                        retry_map,
+                    )
+                )
+        if not pending:
+            return 0, 0
+        rules = {
+            r.id: r
+            for r in (
+                await s.scalars(
+                    select(AlertRule).where(AlertRule.id.in_(rule_ids), AlertRule.enabled.is_(True))
+                )
+            ).all()
+        }
+        channels: dict[int, tuple[str, dict[str, Any], dict[str, Any], bool, str, int]] = {}
+        for ch in (
+            await s.scalars(
+                select(Integration).where(Integration.id.in_(ch_ids), Integration.enabled.is_(True))
+            )
+        ).all():
+            try:
+                sec = integrations.secrets_of(ch, settings)
+            except integrations.IntegrationError:
+                continue
+            channels[ch.id] = (
+                ch.kind,
+                dict(ch.config),
+                sec,
+                ch.allow_internal,
+                ch.max_tlp,
+                await _sent_last_hour(s, ch.id, utcnow()),
+            )
+
+    base = settings.public_url.rstrip("/")
+    sent = held = 0
+    updates: dict[int, dict[str, str]] = {}
+    used_map = {cid: info[5] for cid, info in channels.items()}
+    for ev_id, rule_id, title, lines, link, tlp, retry_map in pending:
+        rule = rules.get(rule_id)
+        if rule is None:
+            continue
+        for ch_key, prev_attempts in retry_map.items():
+            cid = int(ch_key)
+            info = channels.get(cid)
+            if info is None:
+                continue
+            kind, config, secret, internal, max_tlp, _ = info
+            if tlp == "TLP:RED" or tlp_rules.rank(tlp) > tlp_rules.rank(max_tlp):
+                updates.setdefault(ev_id, {})[ch_key] = "held: above this channel's TLP"
+                held += 1
+                continue
+            if used_map[cid] >= settings.alert_max_per_hour:
+                held += 1
+                continue
+            async with sinks.http_for(internal, settings, retries=2) as http:
+                alert = sinks.Alert(title, lines, f"{base}/app{link}" if link else None, tlp, rule.name)
+                ok, err = await _send(sm, cid, http, kind, config, secret, alert)
+            if ok:
+                updates.setdefault(ev_id, {})[ch_key] = "sent"
+                sent += 1
+                used_map[cid] += 1
+            else:
+                next_attempt = prev_attempts + 1
+                updates.setdefault(ev_id, {})[ch_key] = f"failed ({next_attempt}/{MAX_ALERT_RETRIES}): {err}"
+    if updates:
+        async with sm() as s, s.begin():
+            rows = (await s.scalars(select(AlertEvent).where(AlertEvent.id.in_(list(updates))))).all()
+            for e in rows:
+                e.delivered = {**(e.delivered or {}), **updates[e.id]}
+    return sent, held
 
 
 async def _sent_last_hour(s: AsyncSession, integration_id: int, now: datetime) -> int:
@@ -514,7 +636,7 @@ async def deliver(
                     continue
                 alert = sinks.Alert(title, lines, f"{base}/app{link}" if link else None, tlp, rule_name)
                 ok, err = await _send(sm, ch_id, http, kind, config, secret, alert)
-                status[ev_id][str(ch_id)] = "sent" if ok else f"failed: {err}"
+                status[ev_id][str(ch_id)] = "sent" if ok else f"failed (1/{MAX_ALERT_RETRIES}): {err}"
                 if ok:
                     sent += 1
                     used += 1

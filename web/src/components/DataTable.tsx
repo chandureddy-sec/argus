@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileCode2,
+  GitBranch,
   Globe,
   Link2,
   Mail,
@@ -13,8 +14,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useApi, useDebounced, type Family, type IndicatorRow, type Page } from "../lib/api";
+import { useApi, useDebounced, type Family, type Indicator, type IndicatorRow, type Page } from "../lib/api";
 import { refang } from "../lib/ioc";
+import JourneyDrawer from "./JourneyDrawer";
 import { Empty, Failed, Skeleton } from "./states";
 import { Card, CardHead, Select } from "./ui";
 
@@ -48,6 +50,26 @@ function Score({ n }: { n: number | null }) {
   );
 }
 
+function toDrawerIndicator(r: IndicatorRow): Indicator {
+  return {
+    id: r.id,
+    type: r.type,
+    value: r.value,
+    defanged: r.value,
+    status: r.status,
+    confidence: r.score ?? 0,
+    tlp: r.tlp,
+    labels: [],
+    first_seen: r.firstSeen,
+    last_seen: r.lastSeen ?? r.firstSeen,
+    sources: r.sources,
+    priority_score: r.score,
+    verdict: null,
+    valid_until: null,
+    analyst_verdict: null,
+  };
+}
+
 export default function DataTable() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("All statuses");
@@ -55,6 +77,7 @@ export default function DataTable() {
   const [page, setPage] = useState(1);
   const [compact, setCompact] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
+  const [pivot, setPivot] = useState<Indicator | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const search = useDebounced(q);
@@ -90,7 +113,10 @@ export default function DataTable() {
         setActiveIdx((i) => Math.max(0, i - 1));
       } else if (e.key === "Enter" && activeIdx >= 0 && data.items[activeIdx]) {
         void navigate(`/indicators/${data.items[activeIdx].id}`);
+      } else if (e.key === "p" && activeIdx >= 0 && data.items[activeIdx]) {
+        setPivot(toDrawerIndicator(data.items[activeIdx]));
       } else if (e.key === "Escape") {
+        setPivot(null);
         setActiveIdx(-1);
       }
     };
@@ -176,7 +202,21 @@ export default function DataTable() {
                     </span>
                   </td>
                   <td className={`${rowPad} pr-6`}>
-                    <Score n={r.score} />
+                    <div className="flex items-center justify-end gap-2">
+                      <Score n={r.score} />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPivot(toDrawerIndicator(r));
+                        }}
+                        className="btn-ghost h-7 w-7 shrink-0 !px-0 opacity-70 hover:opacity-100"
+                        title="Pivot: threat journey & evidence (p)"
+                        aria-label={`Open threat journey for ${r.value}`}
+                      >
+                        <GitBranch className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -193,6 +233,7 @@ export default function DataTable() {
             <>
               Showing <b className="text-ink">{data.total ? (page - 1) * SIZE + 1 : 0}</b>–<b className="text-ink">{Math.min(data.total, page * SIZE)}</b> of{" "}
               <b className="text-ink">{data.total.toLocaleString()}</b>
+              <span className="ml-3 hidden text-[11.5px] text-ink-faint md:inline">Keys: j/k move · p pivot · Enter open · / filter</span>
             </>
           ) : (
             "Loading…"
@@ -210,6 +251,7 @@ export default function DataTable() {
           </button>
         </div>
       </footer>
+      {pivot && <JourneyDrawer ind={pivot} onClose={() => setPivot(null)} />}
     </Card>
   );
 }

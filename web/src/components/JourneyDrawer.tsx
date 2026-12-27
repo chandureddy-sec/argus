@@ -57,6 +57,24 @@ export default function JourneyDrawer({ ind, onClose }: { ind: Indicator; onClos
             <p className="label mb-2">Threat journey: feed to action</p>
             {error && !data ? <Failed error={error} onRetry={reload} /> : data ? <Journey stages={data.journey} compact /> : <Skeleton className="h-64" />}
           </section>
+          {data && data.enrichments.length > 0 && (
+            <section>
+              <p className="label mb-2">Stored enrichment &amp; raw evidence</p>
+              <div className="space-y-2">
+                {data.enrichments.slice(0, 6).map((en) => (
+                  <details key={en.enricher} className="rounded-ctl border border-line bg-card-2/40 px-3 py-2 text-[12.5px]">
+                    <summary className="flex cursor-pointer items-center justify-between gap-2 font-medium text-ink">
+                      <span>{en.title}</span>
+                      <span className="text-[11.5px] font-normal text-ink-muted">{en.headline || en.status}</span>
+                    </summary>
+                    <pre className="mt-2 overflow-x-auto rounded bg-bg p-2 font-mono text-[11.5px] text-ink-muted">
+                      {JSON.stringify({ status: en.status, fetchedAt: en.fetchedAt, rows: en.rows, evidence: en.evidence }, null, 2)}
+                    </pre>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
           {pivots.length > 0 && (
             <section>
               <p className="label mb-2">Linked to</p>
