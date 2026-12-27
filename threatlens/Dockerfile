@@ -28,11 +28,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
 COPY --from=trivy-bin /usr/local/bin/trivy /usr/local/bin/trivy
+# Isolated venv for semgrep placed before app layers so code/lockfile edits reuse this cache.
+RUN python -m venv /opt/semgrep-venv \
+ && /opt/semgrep-venv/bin/pip install --no-cache-dir --default-timeout=120 --retries=5 semgrep
 WORKDIR /app
 COPY --from=build --chown=app:app /app/.venv /app/.venv
-# Isolated venv for semgrep so its pins never conflict with threatlens.
-RUN python -m venv /opt/semgrep-venv \
- && /opt/semgrep-venv/bin/pip install --no-cache-dir semgrep
 COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app config ./config
