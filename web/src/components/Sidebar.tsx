@@ -87,6 +87,7 @@ const NAV: Item[] = [
     children: [
       { section: "Containment", label: "Cases", to: "/cases" },
       { label: "Blocklist", to: "/blocklist" },
+      { label: "Lab endpoints", to: "/endpoints" },
     ],
   },
   {

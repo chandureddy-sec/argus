@@ -242,9 +242,26 @@ export interface SourceRun {
   reliability: string;
 }
 
+export interface DnsRecord {
+  type: string;
+  name: string;
+  value: string;
+  ttl: number;
+}
+
+export interface DnsResult {
+  domain: string;
+  records: DnsRecord[];
+  security_records?: { spf?: string; dmarc?: string };
+  resolver?: string; // provenance: which provider answered ("system", "google")
+  status?: string; // NOERROR | NXDOMAIN | SERVFAIL | REFUSED | RCODE<n>
+  queried_at?: string; // ISO timestamp
+}
+
 export interface Report {
   target?: { value: string; type: string };
   timestamp: string;
+  dns?: DnsResult;
   normalized_assets?: { asset: string; type: string; sources: string[] }[];
   attack_surface_graph?: { target_domain: string; total_assets: number; live_assets: number; nodes: HostNode[] };
   passive_intel?: { sources?: SourceRun[]; ips?: { ip: string }[]; certificates?: unknown[] };
@@ -299,6 +316,52 @@ export interface Alert {
   items?: string[];
   more?: number;
   scan_file?: string;
+}
+
+// ── lab endpoint telemetry (AED gateway, via /app/api/aed) ───────────────────
+
+export interface AedEndpoint {
+  agent_id: string;
+  status: "pending" | "online" | "stale" | "revoked";
+  first_seen?: string;
+  last_seen?: string;
+  version?: string;
+}
+
+/** The one-time response when an admin onboards an endpoint. */
+export interface AedEnrollment {
+  token: string;
+  os: string;
+  expires_at: string;
+  ca_fingerprint: string;
+  agent_sha256?: string;
+  agent_url?: string;
+  install?: string;
+}
+
+/** One normalized (redacted) event in an endpoint's timeline. */
+export interface AedEvent {
+  time?: string;
+  class_uid?: number;
+  activity?: string;
+  status?: string;
+  src_ip?: string;
+  user?: string;
+  hostname?: string;
+  stored_at?: string;
+}
+
+export interface AedAlert {
+  rule: string;
+  agent_id: string;
+  src_ip?: string;
+  severity?: string;
+  confidence?: number;
+  count?: number;
+  window_s?: number;
+  created_at?: string;
+  evidence?: Record<string, unknown>;
+  fp_guidance?: string;
 }
 
 /** A plain-text resource (the map's land outline), fetched once. */

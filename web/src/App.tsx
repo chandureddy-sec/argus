@@ -19,6 +19,7 @@ const Vulnerabilities = lazy(() => import("./pages/Vulnerabilities"));
 const Blocklist = lazy(() => import("./pages/Blocklist"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Detections = lazy(() => import("./pages/Detections"));
+const Endpoints = lazy(() => import("./pages/Endpoints"));
 const Events = lazy(() => import("./pages/Events"));
 const Integrations = lazy(() => import("./pages/Integrations"));
 const BulkCheck = lazy(() => import("./pages/BulkCheck"));
@@ -111,6 +112,7 @@ function Shell() {
                 <Route path="/indicators/:id" element={<IndicatorView me={me} />} />
                 <Route path="/blocklist" element={<Blocklist me={me} />} />
                 <Route path="/alerts" element={<Alerts me={me} />} />
+                <Route path="/endpoints" element={<Endpoints me={me} />} />
                 <Route path="/integrations" element={<Integrations me={me} />} />
                 <Route path="/cases" element={<Cases me={me} />} />
                 <Route path="/cases/:id" element={<CaseView me={me} />} />

@@ -38,8 +38,8 @@ COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app config ./config
 # Argus static files, served at /app (Settings.web_dist defaults to ./webapp).
 COPY --from=webapp --chown=app:app /web/dist ./webapp
-# Raw feed archive + persistent Trivy DB cache (kept off tmpfs to save RAM).
-RUN mkdir -p /app/data /var/cache/trivy/tmp && chown -R app:app /app/data /var/cache/trivy
+# Raw feed archive + persistent Trivy DB cache (kept off tmpfs to save RAM) + opt-in AED lab CA dir.
+RUN mkdir -p /app/data /var/cache/trivy/tmp /var/lib/aed/ca && chown -R app:app /app/data /var/cache/trivy /var/lib/aed
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER app
 EXPOSE 8000

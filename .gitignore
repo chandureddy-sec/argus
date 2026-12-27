@@ -60,6 +60,7 @@ Thumbs.db
 .gstack/
 .hypothesis/
 aed-agent
+threatlens/aed-agent
 coverage.out
 coverage.xml
 .coverage
