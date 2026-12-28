@@ -42,6 +42,7 @@ MAX_ZIP_BYTES = 25 * 1024 * 1024
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024
 MAX_ZIP_FILES = 5_000
 MAX_SCAN_TIMEOUT_S = 180
+MAX_SBOM_BYTES = 5 * 1024 * 1024
 VALID_SCANNERS = ("semgrep", "trivy", "sonarqube")
 
 SEV_ORDER = {"CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2, "INFO": 1}
@@ -565,6 +566,55 @@ def _run_trivy(target: Path) -> tuple[list[RawFinding], ScannerStatus]:
     return out, ScannerStatus("trivy", "ok", len(out), dur, detail="vuln, misconfig, secret")
 
 
+def _run_trivy_sbom(target: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """Generate a CycloneDX SBOM via Trivy (bounded to MAX_SBOM_BYTES)."""
+    exe = shutil.which("trivy")
+    if not exe:
+        return None, "trivy binary not installed"
+    cache_dir = _trivy_cache_dir()
+    trivy_tmp = cache_dir / "tmp"
+    cmd = [
+        exe,
+        "fs",
+        "--cache-dir",
+        str(cache_dir),
+        "--format",
+        "cyclonedx",
+        "--skip-dirs",
+        ".venv,node_modules,.git,dist,build",
+        "--quiet",
+        str(target),
+    ]
+    env = _safe_subprocess_env(
+        HOME=str(trivy_tmp),
+        TMPDIR=str(trivy_tmp),
+        TRIVY_NO_PROGRESS="true",
+    )
+    try:
+        proc = subprocess.run(  # noqa: S603  # nosec B603
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=MAX_SCAN_TIMEOUT_S,
+            env=env,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "SBOM generation timed out"
+    raw = proc.stdout
+    if not raw.strip():
+        return None, (proc.stderr or "trivy returned empty SBOM").strip()[:200]
+    if len(raw.encode("utf-8")) > MAX_SBOM_BYTES:
+        return None, f"SBOM exceeds {MAX_SBOM_BYTES // (1024 * 1024)} MB limit"
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as e:
+        return None, f"invalid SBOM JSON: {e}"
+    if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
+        return None, "unexpected SBOM format from trivy"
+    return doc, None
+
+
 async def _fetch_sonarqube(
     settings: Settings,
     *,
@@ -672,6 +722,7 @@ async def run_unified_scan(
     zip_bytes: bytes | None = None,
     git_url: str | None = None,
     sonar_transport: httpx.AsyncBaseTransport | None = None,
+    include_sbom: bool = True,
 ) -> dict[str, Any]:
     """Stage source safely, run selected scanners, deduplicate, and return report JSON."""
     selected = [s for s in dict.fromkeys(scanners) if s in VALID_SCANNERS]
@@ -681,6 +732,8 @@ async def run_unified_scan(
     all_raw: list[RawFinding] = []
     statuses: list[ScannerStatus] = []
     source_label = source_kind
+    sbom_doc: dict[str, Any] | None = None
+    sbom_note: str | None = None
 
     with tempfile.TemporaryDirectory(prefix="argus-sast-") as tmp:
         target = Path(tmp) / "src"
@@ -736,10 +789,20 @@ async def run_unified_scan(
                 all_raw.extend(raw_list)
                 statuses.append(st)
 
+        # Generate SBOM after Trivy finishes so two processes never contend on BoltDB cache locks.
+        if include_sbom and fs_target is not None and "trivy" in selected:
+            sbom_doc, sbom_note = await asyncio.to_thread(_run_trivy_sbom, fs_target)
+
     unique, removed = deduplicate(all_raw)
     by_sev = dict.fromkeys(("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"), 0)
     for u in unique:
         by_sev[u.severity] = by_sev.get(u.severity, 0) + 1
+
+    sbom_components = (
+        len(sbom_doc.get("components") or [])
+        if isinstance(sbom_doc, dict) and isinstance(sbom_doc.get("components"), list)
+        else 0
+    )
 
     return {
         "source": source_label,
@@ -753,4 +816,7 @@ async def run_unified_scan(
             "bySeverity": by_sev,
         },
         "findings": [asdict(u) for u in unique],
+        "sbom": sbom_doc,
+        "sbomComponents": sbom_components,
+        "sbomNote": sbom_note,
     }

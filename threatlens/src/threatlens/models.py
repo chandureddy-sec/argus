@@ -1181,3 +1181,33 @@ class IngestDlq(Base):
         Index("ix_ingest_dlq_status_received", "status", "received_at"),
         Index("ix_ingest_dlq_source_received", "source", "received_at"),
     )
+
+
+# ── Unified SAST scan history, baselines & SBOMs (Wave 1.1) ─────────────────
+
+
+class SastScan(Base):
+    """Persisted unified SAST scan result (Semgrep, Trivy, SonarQube) + optional CycloneDX SBOM."""
+
+    __tablename__ = "sast_scans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = _ts(default=utcnow)
+    actor: Mapped[str] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(500))
+    source_kind: Mapped[str] = mapped_column(String(16))
+    selected_scanners: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    scanners: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    findings: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    sbom: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    sbom_components: Mapped[int] = mapped_column(Integer, default=0)
+    is_baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+    __table_args__ = (
+        CheckConstraint("source_kind IN ('zip','git','current')", name="source_kind"),
+        CheckConstraint("sbom_components >= 0", name="sbom_components_non_neg"),
+        Index("ix_sast_scans_created_at", "created_at"),
+        Index("ix_sast_scans_source_baseline", "source", "is_baseline", "created_at"),
+    )

@@ -2,20 +2,27 @@ import {
   CheckSquare,
   Download,
   FileArchive,
+  FileCode2,
   GitBranch,
+  GitCompare,
+  History,
   Layers,
   Loader2,
+  Package,
   Play,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
   Square,
+  Star,
+  Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Empty, Failed, Skeleton } from "../components/states";
 import { Card, CardHead } from "../components/ui";
-import { useApi } from "../lib/api";
+import { get, useApi, type Me } from "../lib/api";
+import { ago, dateTime } from "../lib/format";
 import { usePage } from "../lib/page";
 
 interface GateCond {
@@ -87,7 +94,19 @@ interface ScannerRun {
   detail: string | null;
 }
 
-interface UnifiedReport {
+interface DiffSummary {
+  baselineId: number;
+  newCount: number;
+  resolvedCount: number;
+  unchangedCount: number;
+  newBySeverity: Record<string, number>;
+  newIds: string[];
+}
+
+interface SastScanMeta {
+  id: number;
+  createdAt: string;
+  actor: string;
   source: string;
   sourceKind: string;
   selectedScanners: string[];
@@ -98,7 +117,28 @@ interface UnifiedReport {
     duplicatesRemoved: number;
     bySeverity: Record<string, number>;
   };
+  hasSbom: boolean;
+  sbomComponents: number;
+  isBaseline: boolean;
+  note: string;
+}
+
+interface UnifiedReport extends SastScanMeta {
+  sbomNote?: string | null;
+  baselineId?: number | null;
+  diff?: DiffSummary | null;
   findings: UnifiedFinding[];
+}
+
+interface DiffDetail {
+  scanId: number;
+  baseline: SastScanMeta;
+  newCount: number;
+  resolvedCount: number;
+  unchangedCount: number;
+  newBySeverity: Record<string, number>;
+  new: UnifiedFinding[];
+  resolved: UnifiedFinding[];
 }
 
 const SEV_STYLE: Record<string, string> = {
@@ -114,7 +154,7 @@ const SEV_STYLE: Record<string, string> = {
 
 const SCANNER_META = [
   { id: "semgrep", label: "Semgrep", desc: "SAST & secrets (p/python, p/golang, p/typescript, p/secrets · metrics off)" },
-  { id: "trivy", label: "Trivy", desc: "SCA CVEs, misconfigurations & exposed secrets" },
+  { id: "trivy", label: "Trivy", desc: "SCA CVEs, misconfigurations, secrets & CycloneDX SBOM" },
   { id: "sonarqube", label: "SonarQube", desc: "Configured project Quality Gate, vulnerabilities & bugs" },
 ] as const;
 
@@ -136,20 +176,28 @@ function MetricTile({ label, value, sub, tone }: { label: string; value: string;
   );
 }
 
-export default function CodeQuality() {
+export default function CodeQuality({ me }: { me?: Me }) {
   usePage("VAPT", "SAST", "Code quality");
   const { data, error, loading, reload } = useApi<SonarSummary>("sonar/summary");
+  const history = useApi<{ items: SastScanMeta[] }>("sast/scans", { limit: 30 });
+  const canEdit = me?.role === "admin" || me?.role === "analyst";
+  const isAdmin = me?.role === "admin";
 
-  const [view, setView] = useState<"scan" | "sonar">("scan");
+  const [view, setView] = useState<"scan" | "history" | "sonar">("scan");
   const [sourceKind, setSourceKind] = useState<"zip" | "git" | "current">("zip");
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [gitUrl, setGitUrl] = useState("");
+  const [note, setNote] = useState("");
+  const [includeSbom, setIncludeSbom] = useState(true);
   const [scanners, setScanners] = useState<string[]>(["semgrep", "trivy", "sonarqube"]);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
   const [report, setReport] = useState<UnifiedReport | null>(null);
+  const [diffView, setDiffView] = useState<DiffDetail | null>(null);
   const [sevFilter, setSevFilter] = useState("ALL");
   const [scannerFilter, setScannerFilter] = useState("ALL");
+  const [newOnly, setNewOnly] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -158,6 +206,7 @@ export default function CodeQuality() {
 
   const runSast = async () => {
     setScanError(undefined);
+    setNotice(undefined);
     if (!scanners.length) {
       setScanError("Select at least one scanner (Semgrep, Trivy, or SonarQube).");
       return;
@@ -174,6 +223,8 @@ export default function CodeQuality() {
     const fd = new FormData();
     fd.append("source_kind", sourceKind);
     fd.append("scanners", scanners.join(","));
+    fd.append("include_sbom", includeSbom ? "true" : "false");
+    if (note.trim()) fd.append("note", note.trim());
     if (sourceKind === "zip" && zipFile) fd.append("file", zipFile);
     if (sourceKind === "git") fd.append("git_url", gitUrl.trim());
 
@@ -198,11 +249,72 @@ export default function CodeQuality() {
       setReport(out);
       setSevFilter("ALL");
       setScannerFilter("ALL");
+      setNewOnly(false);
       setExpanded(null);
+      history.reload();
     } catch (e) {
       setScanError(e instanceof Error ? e.message : "SAST scan failed");
     } finally {
       setScanning(false);
+    }
+  };
+
+  const openSaved = async (id: number) => {
+    setScanError(undefined);
+    try {
+      const r = await get<UnifiedReport>(`sast/scans/${id}`);
+      setReport(r);
+      setSevFilter("ALL");
+      setScannerFilter("ALL");
+      setNewOnly(false);
+      setExpanded(null);
+      setView("scan");
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "Failed to load saved scan");
+    }
+  };
+
+  const markBaseline = async (id: number) => {
+    setNotice(undefined);
+    setScanError(undefined);
+    try {
+      const r = await fetch(`/app/api/sast/scans/${id}/baseline`, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (report?.id === id) setReport({ ...report, isBaseline: true });
+      setNotice(`Scan #${id} is now the active baseline for its source.`);
+      history.reload();
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "Failed to set baseline");
+    }
+  };
+
+  const openDiff = async (id: number) => {
+    setScanError(undefined);
+    try {
+      const d = await get<DiffDetail>(`sast/scans/${id}/diff`);
+      setDiffView(d);
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "No baseline available for diff");
+    }
+  };
+
+  const removeScan = async (id: number) => {
+    if (!window.confirm(`Delete saved SAST scan #${id}?`)) return;
+    setScanError(undefined);
+    try {
+      const r = await fetch(`/app/api/sast/scans/${id}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (report?.id === id) setReport(null);
+      if (diffView?.scanId === id || diffView?.baseline.id === id) setDiffView(null);
+      history.reload();
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "Failed to delete scan");
     }
   };
 
@@ -212,14 +324,16 @@ export default function CodeQuality() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `argus-sast-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `argus-sast-${report.id ?? new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
+  const newIdSet = new Set(report?.diff?.newIds ?? []);
   const filteredFindings = (report?.findings ?? []).filter((f) => {
     if (sevFilter !== "ALL" && f.severity !== sevFilter) return false;
     if (scannerFilter !== "ALL" && !f.detectedBy.includes(scannerFilter)) return false;
+    if (newOnly && report?.diff && !newIdSet.has(f.id)) return false;
     return true;
   });
 
@@ -238,29 +352,40 @@ export default function CodeQuality() {
       <Card>
         <CardHead
           title="SAST Scan Studio"
-          sub="Run Semgrep, Trivy, and SonarQube on one source target and get a single deduplicated report"
+          sub="Run Semgrep, Trivy, and SonarQube together with history, baseline diffs, SARIF 2.1.0, and CycloneDX SBOMs"
         >
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setView("scan")}
-              className={`rounded-ctl px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                view === "scan" ? "bg-tint text-accent-soft ring-1 ring-accent/30" : "text-ink-muted hover:bg-card-2 hover:text-ink"
-              }`}
-            >
-              Unified SAST scan
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("sonar")}
-              className={`rounded-ctl px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                view === "sonar" ? "bg-tint text-accent-soft ring-1 ring-accent/30" : "text-ink-muted hover:bg-card-2 hover:text-ink"
-              }`}
-            >
-              SonarQube overview
-            </button>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["scan", "Unified SAST scan"],
+                ["history", "History & baselines"],
+                ["sonar", "SonarQube overview"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setView(id)}
+                className={`rounded-ctl px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  view === id ? "bg-tint text-accent-soft ring-1 ring-accent/30" : "text-ink-muted hover:bg-card-2 hover:text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </CardHead>
+
+        {notice && (
+          <div className="mb-4 rounded-ctl border border-up/30 bg-up/10 px-3.5 py-2 text-[13px] text-up">
+            {notice}
+          </div>
+        )}
+        {scanError && (
+          <div className="mb-4 rounded-ctl border border-down/30 bg-down/10 px-3.5 py-2.5 text-[13px] text-down">
+            {scanError}
+          </div>
+        )}
 
         {view === "scan" && (
           <div className="space-y-5">
@@ -370,15 +495,28 @@ export default function CodeQuality() {
                   );
                 })}
               </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={includeSbom}
+                    onChange={(e) => setIncludeSbom(e.target.checked)}
+                    disabled={!scanners.includes("trivy")}
+                  />
+                  Generate CycloneDX SBOM (via Trivy)
+                </label>
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={300}
+                  placeholder="Optional label / release note…"
+                  className="ctl h-9 w-72 text-[13px]"
+                />
+              </div>
             </div>
 
-            {scanError && (
-              <div className="rounded-ctl border border-down/30 bg-down/10 px-3.5 py-2.5 text-[13px] text-down">
-                {scanError}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 className="btn-primary h-10 gap-2 px-5"
@@ -389,12 +527,186 @@ export default function CodeQuality() {
                 {scanning ? "Running scans & deduplicating…" : `Run ${scanners.length} selected scan${scanners.length === 1 ? "" : "s"}`}
               </button>
               {report && (
-                <button type="button" className="btn-ghost h-10 gap-1.5" onClick={downloadReport}>
-                  <Download className="h-4 w-4" />
-                  Download JSON report
-                </button>
+                <>
+                  <button type="button" className="btn-ghost h-10 gap-1.5" onClick={downloadReport}>
+                    <Download className="h-4 w-4" />
+                    JSON
+                  </button>
+                  {report.id != null && (
+                    <a
+                      href={`/app/api/sast/scans/${report.id}/sarif`}
+                      className="btn-ghost inline-flex h-10 items-center gap-1.5"
+                    >
+                      <FileCode2 className="h-4 w-4" />
+                      SARIF 2.1.0
+                    </a>
+                  )}
+                  {report.id != null && report.hasSbom && (
+                    <a
+                      href={`/app/api/sast/scans/${report.id}/sbom`}
+                      className="btn-ghost inline-flex h-10 items-center gap-1.5"
+                    >
+                      <Package className="h-4 w-4" />
+                      SBOM ({report.sbomComponents})
+                    </a>
+                  )}
+                  {canEdit && report.id != null && !report.isBaseline && (
+                    <button type="button" className="btn-ghost h-10 gap-1.5" onClick={() => void markBaseline(report.id)}>
+                      <Star className="h-4 w-4" />
+                      Set as baseline
+                    </button>
+                  )}
+                </>
               )}
             </div>
+          </div>
+        )}
+
+        {view === "history" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-2 text-[13px] text-ink-muted">
+                <History className="h-4 w-4 text-accent" />
+                Saved scans persisted in Postgres with baseline comparison, SARIF 2.1.0, and CycloneDX SBOM downloads.
+              </p>
+              <button type="button" className="btn-ghost h-8 gap-1.5 text-[13px]" onClick={history.reload}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
+              </button>
+            </div>
+            {history.error && !history.data && <Failed error={history.error} onRetry={history.reload} />}
+            {!history.data && !history.error && <Skeleton className="h-28 w-full" />}
+            {history.data && !history.data.items.length && (
+              <Empty>No saved SAST scans yet. Run a scan from the Unified SAST scan tab.</Empty>
+            )}
+            {history.data && history.data.items.length > 0 && (
+              <div className="overflow-x-auto rounded-ctl border border-line">
+                <table className="w-full min-w-[820px] text-left text-[13px]">
+                  <thead className="border-b border-line bg-card-2/50 text-[11.5px] uppercase tracking-wide text-ink-muted">
+                    <tr>
+                      <th className="py-2.5 pl-4">Scan</th>
+                      <th className="py-2.5">Source</th>
+                      <th className="py-2.5">Scanners</th>
+                      <th className="py-2.5">Unique / Crit / High</th>
+                      <th className="py-2.5">SBOM</th>
+                      <th className="py-2.5 pr-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/60">
+                    {history.data.items.map((row) => (
+                      <tr key={row.id} className="hover:bg-row-hover">
+                        <td className="py-2.5 pl-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-ink">#{row.id}</span>
+                            {row.isBaseline && (
+                              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10.5px] font-semibold text-accent-soft ring-1 ring-accent/30">
+                                Baseline
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11.5px] text-ink-faint" title={dateTime(row.createdAt)}>
+                            {ago(row.createdAt)} · {row.actor}
+                          </p>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <p className="max-w-[260px] truncate font-mono text-[12px] text-ink">{row.source}</p>
+                          {row.note && <p className="text-[11.5px] text-ink-faint">{row.note}</p>}
+                        </td>
+                        <td className="py-2.5 text-[12px] capitalize text-ink-muted">
+                          {row.selectedScanners.join(", ")}
+                        </td>
+                        <td className="py-2.5 tabular-nums text-ink-muted">
+                          <span className="font-semibold text-ink">{row.summary.uniqueTotal ?? 0}</span>
+                          {" · "}
+                          <span className="text-down">{row.summary.bySeverity?.CRITICAL ?? 0}C</span>
+                          {" / "}
+                          <span className="text-warn">{row.summary.bySeverity?.HIGH ?? 0}H</span>
+                        </td>
+                        <td className="py-2.5 tabular-nums text-[12px] text-ink-muted">
+                          {row.hasSbom ? `${row.sbomComponents} pkgs` : "–"}
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          <div className="flex justify-end gap-1">
+                            <button type="button" className="btn-ghost h-7 px-2 text-[12px]" onClick={() => void openSaved(row.id)}>
+                              Open
+                            </button>
+                            <button type="button" className="btn-ghost h-7 px-2 text-[12px]" onClick={() => void openDiff(row.id)} title="Diff vs baseline">
+                              <GitCompare className="h-3.5 w-3.5" />
+                            </button>
+                            {canEdit && !row.isBaseline && (
+                              <button type="button" className="btn-ghost h-7 px-2 text-[12px]" onClick={() => void markBaseline(row.id)} title="Set as baseline">
+                                <Star className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <a href={`/app/api/sast/scans/${row.id}/sarif`} className="btn-ghost inline-flex h-7 items-center px-2 text-[12px]" title="Download SARIF 2.1.0">
+                              <FileCode2 className="h-3.5 w-3.5" />
+                            </a>
+                            {row.hasSbom && (
+                              <a href={`/app/api/sast/scans/${row.id}/sbom`} className="btn-ghost inline-flex h-7 items-center px-2 text-[12px]" title="Download CycloneDX SBOM">
+                                <Package className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                            {isAdmin && (
+                              <button type="button" className="btn-ghost h-7 px-2 text-down hover:bg-down/10" onClick={() => void removeScan(row.id)} title="Delete scan">
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {diffView && (
+              <div className="rounded-ctl border border-line bg-card-2/40 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-ink">
+                    Diff: scan #{diffView.scanId} vs baseline #{diffView.baseline.id} —{" "}
+                    <span className="text-down">+{diffView.newCount} new</span> ·{" "}
+                    <span className="text-up">−{diffView.resolvedCount} resolved</span> ·{" "}
+                    <span className="text-ink-muted">{diffView.unchangedCount} unchanged</span>
+                  </p>
+                  <button type="button" className="btn-ghost h-7 px-2 text-[12px]" onClick={() => setDiffView(null)}>
+                    Close
+                  </button>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-down">New findings ({diffView.newCount})</p>
+                    {!diffView.new.length ? (
+                      <p className="text-[12.5px] text-ink-faint">No new regressions introduced.</p>
+                    ) : (
+                      <ul className="space-y-1.5 text-[12.5px]">
+                        {diffView.new.map((f) => (
+                          <li key={f.id} className="rounded border border-down/25 bg-down/5 px-2.5 py-1.5">
+                            <span className="font-semibold text-ink">{f.severity}</span> · {f.title}{" "}
+                            <span className="font-mono text-[11px] text-ink-muted">({f.file}{f.line ? `:${f.line}` : ""})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-up">Resolved ({diffView.resolvedCount})</p>
+                    {!diffView.resolved.length ? (
+                      <p className="text-[12.5px] text-ink-faint">No baseline findings resolved yet.</p>
+                    ) : (
+                      <ul className="space-y-1.5 text-[12.5px]">
+                        {diffView.resolved.map((f) => (
+                          <li key={f.id} className="rounded border border-up/25 bg-up/5 px-2.5 py-1.5">
+                            <span className="font-semibold text-ink">{f.severity}</span> · {f.title}{" "}
+                            <span className="font-mono text-[11px] text-ink-muted">({f.file}{f.line ? `:${f.line}` : ""})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -456,9 +768,31 @@ export default function CodeQuality() {
         <>
           <Card>
             <CardHead
-              title="Final deduplicated SAST report"
-              sub={`Source: ${report.source} · ${report.summary.rawTotal} raw finding(s) merged into ${report.summary.uniqueTotal} unique (${report.summary.duplicatesRemoved} duplicate(s) removed)`}
+              title={`Final deduplicated SAST report${report.id ? ` (#${report.id})` : ""}`}
+              sub={`Source: ${report.source} · ${report.summary.rawTotal} raw finding(s) merged into ${report.summary.uniqueTotal} unique (${report.summary.duplicatesRemoved} duplicate(s) removed)${report.isBaseline ? " · Active baseline" : ""}`}
             />
+            {report.diff && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-ctl border border-line bg-card-2/50 px-3.5 py-2 text-[13px]">
+                <span>
+                  Compared to baseline <b>#{report.diff.baselineId}</b>:{" "}
+                  <span className="font-semibold text-down">+{report.diff.newCount} new</span> ·{" "}
+                  <span className="font-semibold text-up">−{report.diff.resolvedCount} resolved</span> ·{" "}
+                  <span className="text-ink-muted">{report.diff.unchangedCount} unchanged</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setNewOnly((v) => !v)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ${
+                    newOnly ? "bg-down/20 text-down ring-1 ring-down/30" : "bg-chip text-chip-ink hover:text-ink"
+                  }`}
+                >
+                  {newOnly ? "Showing new only" : "Filter new only"}
+                </button>
+              </div>
+            )}
+            {report.sbomNote && !report.hasSbom && (
+              <p className="mb-3 text-[12px] text-ink-faint">SBOM note: {report.sbomNote}</p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
               <MetricTile label="Raw" value={String(report.summary.rawTotal)} />
               <MetricTile label="Duplicates" value={String(report.summary.duplicatesRemoved)} tone="text-accent-soft" />
@@ -557,7 +891,12 @@ export default function CodeQuality() {
                         </span>
                       </td>
                       <td className="py-2.5 pr-4">
-                        <p className="font-medium text-ink">{f.title}</p>
+                        <p className="flex flex-wrap items-center gap-1.5 font-medium text-ink">
+                          <span>{f.title}</span>
+                          {report.diff && newIdSet.has(f.id) && (
+                            <span className="rounded bg-down/15 px-1.5 py-0.5 text-[10px] font-semibold text-down">NEW</span>
+                          )}
+                        </p>
                         {expanded === f.id && <p className="mt-1 text-[12px] text-ink-muted">{f.message}</p>}
                         <p className="font-mono text-[11px] text-ink-faint">{f.rules.join(", ")}</p>
                       </td>

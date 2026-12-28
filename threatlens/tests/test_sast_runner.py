@@ -250,3 +250,218 @@ async def test_sast_scan_api_rbac_and_sonarqube_merge(sm: SM) -> None:
         assert body["summary"]["rawTotal"] == 1
         assert body["summary"]["uniqueTotal"] == 1
         assert body["findings"][0]["cwe"] == "CWE-79"
+        assert isinstance(body["id"], int)
+
+
+def test_to_sarif_and_diff_findings() -> None:
+    from threatlens.sast.formats import diff_findings, to_sarif
+
+    base_findings = [
+        {
+            "id": "f1",
+            "severity": "HIGH",
+            "category": "sast",
+            "title": "SQL injection",
+            "message": "Untrusted SQL input",
+            "file": "app/db.py",
+            "line": 12,
+            "cwe": "CWE-89",
+            "cve": "",
+            "detectedBy": ["semgrep"],
+            "rules": ["py.sqli"],
+            "mergedCount": 1,
+        },
+        {
+            "id": "f2",
+            "severity": "MEDIUM",
+            "category": "sca",
+            "title": "Old lib",
+            "message": "CVE-2026-0001",
+            "file": "uv.lock",
+            "line": None,
+            "cwe": "",
+            "cve": "CVE-2026-0001",
+            "package": "demo",
+            "fixedVersion": "2.0.0",
+            "detectedBy": ["trivy"],
+            "rules": ["CVE-2026-0001"],
+            "mergedCount": 1,
+        },
+    ]
+    cur_findings = [
+        base_findings[0],
+        {
+            "id": "f3",
+            "severity": "CRITICAL",
+            "category": "secret",
+            "title": "Exposed key",
+            "message": "Secret found",
+            "file": "app/cfg.py",
+            "line": 4,
+            "cwe": "CWE-798",
+            "cve": "",
+            "detectedBy": ["semgrep", "trivy"],
+            "rules": ["generic-key"],
+            "mergedCount": 2,
+        },
+    ]
+
+    d = diff_findings(cur_findings, base_findings)
+    assert d["newCount"] == 1
+    assert d["resolvedCount"] == 1
+    assert d["unchangedCount"] == 1
+    assert d["newBySeverity"]["CRITICAL"] == 1
+    assert d["new"][0]["id"] == "f3"
+    assert d["resolved"][0]["id"] == "f2"
+
+    sarif = to_sarif(
+        {"source": "argus:demo", "selectedScanners": ["semgrep", "trivy"], "findings": cur_findings}
+    )
+    assert sarif["version"] == "2.1.0"
+    run = sarif["runs"][0]
+    assert len(run["tool"]["driver"]["rules"]) == 2
+    assert run["tool"]["driver"]["rules"][0]["helpUri"].endswith("definitions/89.html")
+    assert run["results"][1]["level"] == "error"
+    assert run["results"][1]["partialFingerprints"]["primaryLocationLineHash"] == "f3"
+    assert run["results"][1]["locations"][0]["physicalLocation"]["region"]["startLine"] == 4
+
+
+async def test_sast_history_baseline_diff_sarif_sbom_and_rbac(
+    sm: SM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import select
+
+    from threatlens.models import AuditLog, SastScan
+
+    async with sm() as s, s.begin():
+        await create_user(s, "viewer2", "StrongPassword!123", role="viewer")
+        await create_user(s, "analyst2", "StrongPassword!123", role="analyst")
+        await create_user(s, "admin2", "StrongPassword!123", role="admin")
+
+    issue_batches = [
+        [
+            {
+                "key": "s1",
+                "severity": "MAJOR",
+                "type": "VULNERABILITY",
+                "rule": "python:S1",
+                "message": "Potential CWE-79 XSS",
+                "component": "argus:web/a.tsx",
+                "line": 10,
+            }
+        ],
+        [
+            {
+                "key": "s1",
+                "severity": "MAJOR",
+                "type": "VULNERABILITY",
+                "rule": "python:S1",
+                "message": "Potential CWE-79 XSS",
+                "component": "argus:web/a.tsx",
+                "line": 10,
+            },
+            {
+                "key": "s2",
+                "severity": "CRITICAL",
+                "type": "VULNERABILITY",
+                "rule": "python:S2",
+                "message": "Potential CWE-89 SQLi",
+                "component": "argus:api/b.py",
+                "line": 22,
+            },
+        ],
+    ]
+    call_idx = 0
+
+    def mock_sonar(_req: httpx.Request) -> httpx.Response:
+        nonlocal call_idx
+        issues = issue_batches[min(call_idx, len(issue_batches) - 1)]
+        call_idx += 1
+        return httpx.Response(200, json={"issues": issues})
+
+    app = create_app(
+        Settings(
+            secret_key="x" * 32,  # type: ignore[arg-type]
+            sonar_url="http://sonarqube:9000",
+            sonar_token="tok",  # type: ignore[arg-type]  # noqa: S106
+            sonar_project_key="argus",
+        ),
+        checks={"db": _noop},
+        sessionmaker=sm,
+        limiter=MemoryRateLimiter(),
+    )
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c,
+    ):
+        app.state.sonar_transport = httpx.MockTransport(mock_sonar)
+        await c.post(
+            "/app/api/session",
+            json={"username": "analyst2", "password": "StrongPassword!123"},
+            headers=SAME,
+        )
+        r1 = await c.post(
+            "/app/api/sast/scan",
+            data={"source_kind": "current", "scanners": "sonarqube", "note": "initial"},
+            headers=SAME,
+        )
+        assert r1.status_code == 200
+        id1 = r1.json()["id"]
+        assert r1.json()["diff"] is None
+
+        # Mark scan 1 as baseline
+        rb = await c.post(f"/app/api/sast/scans/{id1}/baseline", headers=SAME)
+        assert rb.status_code == 200
+        assert rb.json()["isBaseline"] is True
+
+        # Attach a synthetic CycloneDX SBOM to scan 1 to verify SBOM download endpoint.
+        async with sm() as s, s.begin():
+            row = await s.get(SastScan, id1)
+            assert row is not None
+            row.sbom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [{"name": "demo"}]}
+            row.sbom_components = 1
+
+        r2 = await c.post(
+            "/app/api/sast/scan",
+            data={"source_kind": "current", "scanners": "sonarqube"},
+            headers=SAME,
+        )
+        assert r2.status_code == 200
+        b2 = r2.json()
+        id2 = b2["id"]
+        assert b2["baselineId"] == id1
+        assert b2["diff"]["newCount"] == 1
+        assert b2["diff"]["unchangedCount"] == 1
+
+        # List, diff, SARIF, SBOM
+        listing = (await c.get("/app/api/sast/scans")).json()["items"]
+        assert [x["id"] for x in listing][:2] == [id2, id1]
+        assert "findings" not in listing[0]
+
+        diff_r = (await c.get(f"/app/api/sast/scans/{id2}/diff")).json()
+        assert diff_r["newCount"] == 1
+        assert diff_r["new"][0]["cwe"] == "CWE-89"
+
+        sarif_r = await c.get(f"/app/api/sast/scans/{id2}/sarif")
+        assert sarif_r.status_code == 200
+        assert sarif_r.headers["content-type"].startswith("application/sarif+json")
+        assert sarif_r.json()["version"] == "2.1.0"
+
+        sbom_ok = await c.get(f"/app/api/sast/scans/{id1}/sbom")
+        assert sbom_ok.status_code == 200
+        assert sbom_ok.json()["bomFormat"] == "CycloneDX"
+        assert (await c.get(f"/app/api/sast/scans/{id2}/sbom")).status_code == 404
+
+        # Delete is admin-only
+        assert (await c.delete(f"/app/api/sast/scans/{id2}", headers=SAME)).status_code == 403
+        await c.delete("/app/api/session", headers=SAME)
+        await c.post(
+            "/app/api/session",
+            json={"username": "admin2", "password": "StrongPassword!123"},
+            headers=SAME,
+        )
+        assert (await c.delete(f"/app/api/sast/scans/{id2}", headers=SAME)).status_code == 200
+
+    async with sm() as s:
+        actions = set((await s.scalars(select(AuditLog.action))).all())
+        assert {"sast.scan", "sast.baseline", "sast.delete"}.issubset(actions)
