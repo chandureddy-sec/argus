@@ -168,6 +168,6 @@ Run `gitleaks protect --staged --no-banner --redact` before committing.
 ---
 
 <p align="center">
-  <sub>Built by <a href="https://github.com/chandureddy-sec"><strong>E Chandu Reddy</strong></a> · <a href="https://chandureddy-sec.github.io">Portfolio</a> · <a href="https://www.linkedin.com/in/chandureddy-sec">LinkedIn</a></sub><br>
+  <sub>Built by <a href="https://github.com/chandureddy-sec"><strong>E Chandu Reddy</strong></a> · <a href="https://www.linkedin.com/in/chandureddy-sec">LinkedIn</a></sub><br>
   <sub>Active development · All rights reserved by the author</sub>
 </p>
