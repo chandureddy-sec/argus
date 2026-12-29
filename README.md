@@ -1,26 +1,26 @@
 <div align="center">
 
 <a href="#start-in-2-minutes">
-  <img src="docs/assets/argus-hero.svg" alt="Argus — Self-hosted VAPT, SAST, Threat Intel and SIEM platform" width="100%" />
+  <img src="docs/assets/argus-hero.svg" alt="Argus — Self-hosted VAPT, SAST, Threat Intel, MISP 3.0 and OCSF SIEM platform" width="100%" />
 </a>
 
 <br />
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.26" />
-  <img src="https://img.shields.io/badge/React-18-0EA5E9?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
-  <img src="https://img.shields.io/badge/MISP-3.0-8B5CF6?style=for-the-badge" alt="MISP 3.0" />
-  <img src="https://img.shields.io/badge/Docker-Ready-10B981?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Ready" />
+  <img src="https://img.shields.io/badge/Python-3.12-0F1824?style=for-the-badge&logo=python&logoColor=22D3EE&labelColor=080D14" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/Go-1.26-0F1824?style=for-the-badge&logo=go&logoColor=10B981&labelColor=080D14" alt="Go 1.26" />
+  <img src="https://img.shields.io/badge/React-18-0F1824?style=for-the-badge&logo=react&logoColor=67E8F9&labelColor=080D14" alt="React 18" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-0F1824?style=for-the-badge&logo=postgresql&logoColor=60A5FA&labelColor=080D14" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/MISP-3.0-0F1824?style=for-the-badge&color=A78BFA&labelColor=080D14" alt="MISP 3.0" />
+  <img src="https://img.shields.io/badge/Docker-Hardened-0F1824?style=for-the-badge&logo=docker&logoColor=34D399&labelColor=080D14" alt="Docker Hardened" />
 </p>
 
 <p>
   <a href="#how-argus-works"><strong>Workflow</strong></a> &nbsp;·&nbsp;
-  <a href="#what-you-get"><strong>Features</strong></a> &nbsp;·&nbsp;
+  <a href="#what-you-get"><strong>Capabilities</strong></a> &nbsp;·&nbsp;
   <a href="#architecture"><strong>Architecture</strong></a> &nbsp;·&nbsp;
   <a href="#start-in-2-minutes"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
-  <a href="#security-by-default"><strong>Security</strong></a> &nbsp;·&nbsp;
+  <a href="#security-by-default"><strong>Security Model</strong></a> &nbsp;·&nbsp;
   <a href="#documentation"><strong>Docs</strong></a>
 </p>
 
@@ -40,27 +40,27 @@
   <tr>
     <td width="50%" valign="top">
       <h3>🟢 Attack surface (VAPT)</h3>
-      Map domains, IPs, services, and lookalike domains passively using OSINT, track drift with monitors, and run authorised active scans when approved.
+      Map domains, IPs, services, and lookalike domains passively using OSINT, track drift with scheduled monitors, and run authorised active scans only with explicit admin approval.
     </td>
     <td width="50%" valign="top">
       <h3>🔵 Unified SAST studio</h3>
-      Run <b>Semgrep</b>, <b>Trivy</b>, and <b>SonarQube</b> together on a <code>.zip</code>, HTTPS Git repo, or Argus itself. Duplicates merge automatically into one clean report.
+      Run <b>Semgrep</b>, <b>Trivy</b>, and <b>SonarQube</b> together on a <code>.zip</code>, HTTPS Git repo, or Argus itself — with deduplication, <b>persistent scan history</b>, <b>baseline diff</b>, <b>SARIF 2.1.0 export</b>, and <b>CycloneDX SBOM</b>.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>🟣 Threat intel &amp; MISP v3.0</h3>
-      Ingest 20+ feeds (CISA KEV, NVD, OSV, ATT&amp;CK, abuse.ch, OTX), score IOCs <b>0–100</b> with clear reasons, and browse/pull/push directly with <b>MISP</b> and <b>TAXII 2.1</b>.
+      Ingest 20+ feeds (CISA KEV, NVD, OSV, ATT&amp;CK, abuse.ch, OTX), score IOCs <b>0–100</b> with explainable reasons, and browse/pull/push directly with <b>MISP</b> and <b>TAXII 2.1</b>.
     </td>
     <td width="50%" valign="top">
       <h3>🟡 SIEM &amp; detections</h3>
-      Normalize logs to <b>OCSF</b> with Syslog and DLQ support, run sliding-window alert correlation, and generate Sigma, Suricata, YARA, and Wazuh rules.
+      Normalize logs to <b>OCSF</b> with Syslog and DLQ support, run sliding-window alert correlation, and generate Sigma, Suricata, YARA, and Wazuh rules straight from your intel.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>🔴 Response &amp; blocklists</h3>
-      Build evidence-backed cases (HTML, PDF, Markdown), route TLP-aware alerts to Slack/Teams/Telegram/email, and publish dual-admin firewall blocklists.
+      Build evidence-backed cases (HTML, PDF, Markdown), route TLP-aware alerts to Slack/Teams/Telegram/email, and publish dual-admin firewall blocklists with automatic expiry.
     </td>
     <td width="50%" valign="top">
       <h3>⚡ One calm workspace</h3>
@@ -79,7 +79,7 @@
 
 ## Start in 2 minutes
 
-> Runs locally on **`127.0.0.1` only**. Put a TLS reverse proxy in front before exposing Argus to a network.
+> Binds to **`127.0.0.1` only**. Place a TLS reverse proxy in front before exposing Argus to a network.
 
 <details open>
 <summary><strong>🪟 Windows (PowerShell)</strong></summary>
@@ -91,7 +91,7 @@ cd argus\threatlens
 .\tl user "your name" admin   # creates your admin login
 ```
 
-Open **`http://127.0.0.1:8000/app/`** and turn on 2FA under **Settings → Two-Factor & SSO**.
+Open **`http://127.0.0.1:8000/app/`** and enable 2FA under **Settings → Two-Factor & SSO**.
 
 </details>
 
@@ -112,7 +112,7 @@ docker compose exec api threatlens users create "your name" --role admin
 <details>
 <summary><strong>➕ Optional: SonarQube &amp; self-hosted MISP v3.0</strong></summary>
 
-Both run as separate Compose overlays so they only use RAM when you want them.
+Both run as isolated Compose overlays so they only consume RAM when you need them.
 
 ```bash
 # SonarQube (in-app SAST code quality)
@@ -122,7 +122,7 @@ docker compose -f threatlens/docker-compose.sonar.yml up -d
 docker compose -f threatlens/docker-compose.misp.yml --env-file threatlens/.env up -d --wait
 ```
 
-Point `TL_SONAR_*` and `TL_MISP_*` in `threatlens/.env` at the running services, then recreate `api`:
+Configure `TL_SONAR_*` and `TL_MISP_*` in `threatlens/.env`, then recreate `api`:
 
 ```bash
 docker compose -f threatlens/docker-compose.yml up -d --no-deps --force-recreate api
@@ -134,10 +134,12 @@ docker compose -f threatlens/docker-compose.yml up -d --no-deps --force-recreate
 
 ## Security by default
 
-- **No SSRF** — Both Python (`SafeHttp`) and Go (`netguard`) block private, loopback, link-local, and cloud-metadata IPs.
-- **TLP 2.0 everywhere** — Readers see only what their clearance allows; `TLP:RED` never leaves Argus.
-- **Safe SAST staging** — ZIP uploads block Zip Slip and bombs; Git clones allow `https://` public IPs only; Semgrep runs `--metrics=off`.
-- **Hardened runtime** — Non-root users, `read_only: true` containers, dropped capabilities, fail-closed secrets, dual-admin blocklists, and append-only audit logs.
+| Control | Implementation |
+|---|---|
+| **SSRF protection** | Python (`SafeHttp`) and Go (`netguard`) block private, loopback, link-local, and cloud-metadata IPs |
+| **TLP 2.0 everywhere** | Readers see only what their clearance permits; `TLP:RED` never leaves Argus |
+| **Safe SAST staging** | ZIP uploads block Zip Slip and bombs; Git clones allow public `https://` IPs only; Semgrep runs `--metrics=off` |
+| **Hardened runtime** | Non-root users, `read_only: true` containers, dropped capabilities, fail-closed secrets, dual-admin blocklists, append-only audit logs |
 
 ---
 
@@ -163,8 +165,9 @@ Run `gitleaks protect --staged --no-banner --redact` before committing.
 | **Components** | [ReconX (Go)](docs/RECONX.md) · [ThreatLens (Python)](threatlens/README.md) · [Web UI (React)](web/README.md) |
 | **Security & Data** | [Threat Model](threatlens/docs/THREAT_MODEL.md) · [Data Sources](threatlens/docs/SOURCES.md) · [Integrations](threatlens/docs/INTEGRATIONS.md) · [ADRs](threatlens/docs/adr/) |
 
-<br />
+---
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Argus-Private%20%26%20Actively%20Developed-111827?style=flat-square" alt="Status" />
-</div>
+<p align="center">
+  <sub>Built by <a href="https://github.com/chandureddy-sec"><strong>E Chandu Reddy</strong></a> · <a href="https://chandureddy-sec.github.io">Portfolio</a> · <a href="https://www.linkedin.com/in/chandureddy-sec">LinkedIn</a></sub><br>
+  <sub>Active development · All rights reserved by the author</sub>
+</p>
